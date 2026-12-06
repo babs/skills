@@ -1,15 +1,17 @@
 ---
 name: council-review
 description: Use when the user says "council", "council review", "quorum review", "cross-provider review", "review with Sol", "review with Codex", "review with Gemini", or `/council-review`, or wants a change reviewed by another model family before commit.
-# ToolSearch: T3 tools are deferred and must be loaded before the first call.
-allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, TaskStop
-version: "1.1.0"
+# ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
+allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
+version: "1.2.0"
 ---
 
 # Council review
 
 Each round, Claude Opus, GPT Sol and, when available, Gemini Neon review the same tree in parallel.
-You consolidate, fix, gate, and dispatch a fresh round until every seated member approves.
+On a split, a contested finding or a low score, each seat reads the others' reports and answers them
+in its own session (round N.5). You consolidate, fix, gate, and dispatch a fresh round until every
+seated member approves.
 
 ## Members
 
@@ -22,7 +24,7 @@ You consolidate, fix, gate, and dispatch a fresh round until every seated member
 - Members the user names win over the defaults.
 - Resolve ids every run: `orchestrator_capabilities` in T3, `codex debug models | jq -r '.models[].slug'`
   elsewhere. Never hardcode one. Gemini CLI, inside the jail (`A` and `J` from "Dispatch a round"):
-  `bwrap "${J[@]}" agy models | awk -F'\t' '$1 ~ /^gemini-[0-9.]+-neon-high$/ {print $1}' | sort -V | tail -1`.
+  `bwrap "${J[@]}" --overlay-src "$A" --tmp-overlay "$A" agy models | awk -F'\t' '$1 ~ /^gemini-[0-9.]+-neon-high$/ {print $1}' | sort -V | tail -1`.
 - An unreachable Claude or Codex seat is a blocker. Report it and stop. Never substitute a model or
   run with one seat: a council of one is a `my-review`.
 - The Gemini seat sits if T3 lists a Neon model under `antigravity`, or else if that jailed command
@@ -39,8 +41,9 @@ You consolidate, fix, gate, and dispatch a fresh round until every seated member
 4. Write intent and out-of-scope in 1-2 sentences.
 5. Resolve `<method>` = absolute path of `../my-review/` from this skill's base directory, never the
    tree under review. `test -r <method>/SKILL.md && test -r <method>/template.md`, else stop and report.
-6. `<scratch>` = `$(git -C <tree> rev-parse --absolute-git-dir)/council-review`: one per worktree,
-   and files there never move the `Reviewed-tree:` digest.
+6. Run `mktemp -d "$(git -C <tree> rev-parse --absolute-git-dir)/council-review.XXXXXX"` once;
+   `<scratch>` = the absolute path it prints. One per run; files there never move the
+   `Reviewed-tree:` digest. Remove it at the end of the run, `chmod -R u+rwx` first.
 
 ## 2. Dispatch a round
 
@@ -50,34 +53,46 @@ One message, one call per seat, in parallel.
 `role: "review"`, `mode: "async"`, `isolation: "shared"` (a `worktree` child sees `HEAD` without the
 uncommitted work), `target.providerInstanceId`, `target.model`, effort in `target.options` under the
 option id that model lists (`reasoningEffort` for Codex, `effort` for Claude), and a new
-`clientRequestId` per seat per round. Keep each `taskId`. Never `t3_thread_send` a review.
+`clientRequestId` per seat per round. Keep each `taskId` and `childThreadId`. Never `t3_thread_send`
+a review, except the round N.5 rebuttal ("3b. Rebuttal").
 Gemini goes to the `antigravity` provider, effort under `thought_level`. If T3 does not list it or
 refuses it (`provider_unavailable`, not authenticated), run that seat through the CLI below when the
 CLI conditions in "Members" hold; otherwise it does not sit.
 
-**Elsewhere**: Claude seat via `Agent` (`general-purpose`, `model: "opus"`, no `isolation`). Codex
-seat in the background, PID recorded, one brief file per seat:
+**Elsewhere**: Claude seat via `Agent` (`general-purpose`, `model: "opus"`, no `isolation`); keep its
+agent id. Codex seat in the background, PID recorded, one brief file per seat:
 
 ```bash
-codex exec -m <sol-id> -c model_reasoning_effort=high -s read-only -C "<tree>" \
-  -o "<scratch>/sol-r<N>.md" - < "<scratch>/brief-codex-r<N>.md"
+codex exec -m <sol-id> -c model_reasoning_effort=high -s read-only -C "<tree>" --json \
+  -o "<scratch>/sol-r<N>.md" - < "<scratch>/brief-codex-r<N>.md" > "<scratch>/sol-r<N>.jsonl"
 ```
 
 Gemini seat, same way:
 
 ```bash
 A=~/.gemini/antigravity-cli
-J=(--ro-bind / / --dev /dev --proc /proc --overlay-src "$A" --tmp-overlay "$A"
+J=(--ro-bind / / --dev /dev --proc /proc
    --setenv TMPDIR /dev/shm --unshare-pid --die-with-parent --chdir "<tree>")
-bwrap "${J[@]}" agy --model <neon-id> --dangerously-skip-permissions --print-timeout 30m \
-  -p "Read <scratch>/brief-gemini-r<N>.md and follow it exactly." > "<scratch>/gemini-r<N>.md"
+U="<scratch>/agy-r<N>-upper" W="<scratch>/agy-r<N>-work"
+O=(--overlay-src "$A" --overlay "$U" "$W" "$A")
+chmod -R u+rwx "$U" "$W" 2>/dev/null || :; rm -rf "${U:?}" "${W:?}" && mkdir -p "$U" "$W" \
+  && bwrap "${J[@]}" "${O[@]}" agy --model <neon-id> --dangerously-skip-permissions \
+    --print-timeout 30m --output-format json \
+    -p "Read <scratch>/brief-gemini-r<N>.md and follow it exactly." > "<scratch>/gemini-r<N>.json" \
+  && jq -er '.response | strings | select(length > 0)' "<scratch>/gemini-r<N>.json" \
+    > "<scratch>/gemini-r<N>.md"
 ```
 
 - Never swap `bwrap` for `agy --sandbox` (shell writes pass) or `--mode plan` (aborts on the first
   shell command).
-- The host filesystem is read-only; `agy` state and `TMPDIR` (`/dev/shm`, the jail's own tmpfs) are
-  thrown away at exit. Host sockets (session bus, docker, ssh agent) stay reachable: past file
-  writes, the brief is the guard.
+- `--overlay-src` must sit right before its `--overlay`/`--tmp-overlay`, else bwrap exits 1.
+- `jq -e '// empty'` passes `""`; keep the `strings | select(length > 0)` form.
+- The host filesystem is read-only. `agy` state goes to the round's `$U`/`$W` pair, never to `$A`:
+  `--tmp-overlay` drops the conversation and round N.5 cannot resume it; one pair per round keeps
+  round N+1 fresh. Remove the pair, `chmod -R u+rwx` first (a whiteout leaves a mode-000
+  `work/work` that `rm -rf` cannot empty), once round N+1 is dispatched.
+  `TMPDIR` (`/dev/shm`, the jail's own tmpfs) is thrown away at exit. Host sockets (session bus,
+  docker, ssh agent) stay reachable: past file writes, the brief is the guard.
 - Keep the redirect outside the jail. Pass the brief by path: one argument caps at 128 KiB.
 
 The brief goes through a file: a quoted argument lets the shell expand `$` and backticks in it. A
@@ -122,6 +137,68 @@ and report. Gemini: it leaves the council for the rest of the run, noted in the 
 
 Recompute `Reviewed-tree:` in the tree and require equality with each report. Mismatch: re-dispatch
 once; still mismatched, the seat is `NOT DELIVERED` as above.
+
+## 3b. Rebuttal (round N.5)
+
+Run it when any of these holds, else go to 4:
+
+- verdicts split: at least one `APPROVE` and one `CHANGES`;
+- a seat contradicts another seat's finding, or the seats rate one finding 2+ severity levels apart;
+- a seat scores 6/10 or less.
+
+At most one per round, outside the budget. Do not edit the tree between round N and N.5: the
+digest must not move.
+
+Before sending, recompute `Reviewed-tree:`. If it differs from round N's, stop and report: the tree
+moved.
+
+Each seat answers in its own session, through the channel that launched it in round N, in parallel:
+
+- `delegate_task`: `t3_thread_send` to its `childThreadId`, `mode: "queue"`, new `clientRequestId`.
+  Never `freshContext`. Keep the returned `taskId` and wait for its completion notice.
+- `Agent`: `SendMessage` to its agent id.
+- `codex exec`: in the background, PID recorded. `resume` takes no `-C` or `-s`; the `cd` and
+  `-c sandbox_mode` replace them. `exec` makes the recorded PID codex's, not a subshell's.
+
+  ```bash
+  SID=$(jq -er 'select(.type=="thread.started").thread_id | strings | select(length > 0)' \
+      "<scratch>/sol-r<N>.jsonl") \
+    && cd "<tree>" && exec codex exec resume -m <sol-id> -c sandbox_mode='"read-only"' \
+      -c model_reasoning_effort=high -o "<scratch>/sol-r<N>.5.md" "$SID" - \
+      < "<scratch>/rebuttal-codex-r<N>.md"
+  ```
+
+- `agy`: in the background, PID recorded, same `J`, `U`, `W` and `O`, no `rm` or `mkdir`. An empty
+  id would start a new conversation, hence the guard.
+
+  ```bash
+  CID=$(jq -er '.conversation_id | strings | select(length > 0)' "<scratch>/gemini-r<N>.json") \
+    && bwrap "${J[@]}" "${O[@]}" agy --model <neon-id> --dangerously-skip-permissions \
+      --print-timeout 30m --output-format json --conversation "$CID" \
+      -p "Read <scratch>/rebuttal-gemini-r<N>.md and follow it exactly." \
+      > "<scratch>/gemini-r<N>.5.json" \
+    && jq -er '.response | strings | select(length > 0)' "<scratch>/gemini-r<N>.5.json" \
+      > "<scratch>/gemini-r<N>.5.md"
+  ```
+
+Rebuttal brief:
+
+```
+Council rebuttal, seat <X>, round <N>.5. Your round <N> rules still hold; the tree has not changed.
+The other seats' reports follow, verbatim. For each of their findings: agree, or dispute with
+evidence (file:line, command output). For each of yours they contradict: hold with evidence that
+answers the objection (existing or new), or withdraw. Add what their reports made you see.
+Then re-issue your full report, same format, closed by SCORE / VERDICT / Reviewed-tree.
+--- Seat <Y> (<model>) ---
+<report>
+--- Seat <Z> (<model>) ---
+<report>
+```
+
+A rebuttal that is missing, errors, times out or stamps another digest: stop it by its N.5 handle,
+no retry. The seat keeps its round N report, noted in the report. Otherwise its revised report
+replaces round N's in 4. Once all are collected, recompute `Reviewed-tree:`; if it moved, stop and
+report. A round N.5 answer counts as one reply in 6.
 
 ## 4. Consolidate and triage
 
@@ -183,6 +260,7 @@ Rounds: <N>. Outcome: agreed | agreed, waivers recorded | stuck | blocked
 | Gemini Neon <ver> (<effort>) | 8/10 | 9/10 |
 ```
 
+- A round N.5 adds a `Round <N>.5` column.
 - A seat that gave no score: `no score`. Never invent one. Gemini never seated: one line saying why
   (no Neon id, no `bwrap`), no table row. Effort only when it was set and verified.
 - Then: fixed / accepted / escalated findings with reasons, diff size before and after, gate result.
