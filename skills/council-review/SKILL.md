@@ -3,13 +3,13 @@ name: council-review
 description: Use when the user says "council", "council review", "quorum review", "cross-provider review", "review with Sol", "review with Codex", "review with Gemini", or `/council-review`, or wants a change reviewed by another model family before commit.
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
-version: "1.2.0"
+version: "1.2.1"
 ---
 
 # Council review
 
 Each round, Claude Opus, GPT Sol and, when available, Gemini Neon review the same tree in parallel.
-On a split, a contested finding or a low score, each seat reads the others' reports and answers them
+On a split, a contested finding or a score gap, each seat reads the others' reports and answers them
 in its own session (round N.5). You consolidate, fix, gate, and dispatch a fresh round until every
 seated member approves.
 
@@ -144,7 +144,7 @@ Run it when any of these holds, else go to 4:
 
 - verdicts split: at least one `APPROVE` and one `CHANGES`;
 - a seat contradicts another seat's finding, or the seats rate one finding 2+ severity levels apart;
-- a seat scores 6/10 or less.
+- scores 3+ points apart.
 
 At most one per round, outside the budget. Do not edit the tree between round N and N.5: the
 digest must not move.
@@ -185,10 +185,12 @@ Rebuttal brief:
 
 ```
 Council rebuttal, seat <X>, round <N>.5. Your round <N> rules still hold; the tree has not changed.
-The other seats' reports follow, verbatim. For each of their findings: agree, or dispute with
-evidence (file:line, command output). For each of yours they contradict: hold with evidence that
-answers the objection (existing or new), or withdraw. Add what their reports made you see.
-Then re-issue your full report, same format, closed by SCORE / VERDICT / Reviewed-tree.
+The other seats' reports follow, verbatim. Answer with a delta, not a new report:
+| Finding (seat:id) | agree / dispute / hold / withdraw | Evidence |
+One row per finding of theirs (agree, or dispute with evidence: file:line, command output) and per
+finding of yours they contradict (hold with evidence that answers the objection, existing or new,
+or withdraw). Then new findings in your report format, changed severities as `<id>: <old> -> <new>`,
+and SCORE / VERDICT / Reviewed-tree.
 --- Seat <Y> (<model>) ---
 <report>
 --- Seat <Z> (<model>) ---
@@ -196,13 +198,15 @@ Then re-issue your full report, same format, closed by SCORE / VERDICT / Reviewe
 ```
 
 A rebuttal that is missing, errors, times out or stamps another digest: stop it by its N.5 handle,
-no retry. The seat keeps its round N report, noted in the report. Otherwise its revised report
-replaces round N's in 4. Once all are collected, recompute `Reviewed-tree:`; if it moved, stop and
-report. A round N.5 answer counts as one reply in 6.
+no retry. The seat keeps its round N report, noted in the report. Otherwise apply its delta to its
+round N report (withdrawn findings dropped, severities changed, new findings added, its `agree` rows
+added to those findings' `Seats`) and use the result in 4. Once all are collected, recompute
+`Reviewed-tree:`; if it moved, stop and report. A round N.5 answer counts as one reply in 6.
 
 ## 4. Consolidate and triage
 
-Print every report in full (the user does not see child output), then one merged table:
+Print every report in full, round N.5 deltas included (the user does not see child output), then one
+merged table:
 
 | ID | Sev | Seats | Finding | Bucket | Fix / reason |
 |---|---|---|---|---|---|
