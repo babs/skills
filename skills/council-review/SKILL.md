@@ -3,7 +3,7 @@ name: council-review
 description: Use when the user says "council", "council review", "quorum review", "cross-provider review", "review with Sol", "review with Codex", "review with Gemini", or `/council-review`, or wants a change reviewed by another model family before commit.
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
-version: "1.2.1"
+version: "1.2.2"
 ---
 
 # Council review
@@ -18,12 +18,18 @@ seated member approves.
 | Seat | Default | Effort |
 |---|---|---|
 | Claude | latest Claude Opus | `high` |
-| Codex | latest GPT Sol | `high` (never `ultra`: it delegates) |
+| Codex | `gpt-6.1-sol` (`<sol-id>` below) | `high` (never `ultra`: it delegates) |
 | Gemini (optional) | latest Gemini Neon | `high` (`thought_level` in T3, id suffix in the CLI) |
 
-- Members the user names win over the defaults.
-- Resolve ids every run: `orchestrator_capabilities` in T3, `codex debug models | jq -r '.models[].slug'`
-  elsewhere. Never hardcode one. Gemini CLI, inside the jail (`A` and `J` from "Dispatch a round"):
+- Members the user names win over the defaults. `gpt-6.2-sol` never sits: named, say so and use the
+  default.
+- Resolve ids every run: `orchestrator_capabilities` in T3 (again with `search: "sol"` for Codex: the
+  short list truncates), `codex debug models | jq -r '.models[].slug'` elsewhere. Never pass an
+  unlisted id. `<sol-id>` = the Codex model the user named (bar `gpt-6.2-sol`), else `gpt-6.1-sol` if
+  listed, else the highest-versioned (`sort -V`) listed Sol other than `gpt-6.2-sol`; none left: the
+  seat is unreachable. Pass it explicitly (`target.model` in T3, `-m` in the CLI): T3 reports
+  `executedModel: null`, so the requested id is the only record.
+  Gemini CLI, inside the jail (`A` and `J` from "Dispatch a round"):
   `bwrap "${J[@]}" --overlay-src "$A" --tmp-overlay "$A" agy models | awk -F'\t' '$1 ~ /^gemini-[0-9.]+-neon-high$/ {print $1}' | sort -V | tail -1`.
 - An unreachable Claude or Codex seat is a blocker. Report it and stop. Never substitute a model or
   run with one seat: a council of one is a `my-review`.
