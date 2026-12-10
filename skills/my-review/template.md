@@ -7,7 +7,7 @@
 
 ### 🔴 Critical (must fix — blocks merge)
 
-∙ **C1.** {defect, one sentence} `{file}:{line}` — {evidence: command → what you saw, or `[unverified]`}  
+∙ **C1.** `[{category}]` {defect, one sentence} `{file}:{line}` — {evidence: command → what you saw, or `[unverified]`}  
   → **Fix (inst|class):** {the concrete change, one line}
 
 <!-- numbered C1, C2, ...; delete unused findings, or replace whole section with "None." -->
@@ -16,26 +16,26 @@
 
 ### 🟠 High (should fix before merge)
 
-∙ **H1.** {defect, one sentence} `{file}:{line}` — {evidence, or `[unverified]`}  
+∙ **H1.** `[{category}]` {defect, one sentence} `{file}:{line}` — {evidence, or `[unverified]`}  
   → **Fix (inst|class):** {the concrete change, one line}
 
 <!-- numbered H1, H2, ...; delete unused findings, or replace whole section with "None." -->
 
 ---
 
-### 🟡 Medium (fix soon)
+### 🟡 Medium (fixed when `bug`/`security`, else logged; a `doc-fact` moves to High)
 
-∙ **M1.** {defect, one sentence} `{file}:{line}`  
-  → **Fix (inst|class):** {the concrete change, one line}
+∙ **M1.** `[{category}]` {defect, one sentence} `{file}:{line}`  
+  → **Fix (inst|class|log):** {the concrete change, or where it is logged}
 
 <!-- numbered M1, M2, ...; delete unused findings, or replace whole section with "None." -->
 
 ---
 
-### 🔵 Low (nice to have)
+### 🔵 Low (fixed when `bug`/`security`, else logged; a `doc-fact` moves to High)
 
-∙ **L1.** {defect, one sentence} `{file}:{line}`  
-  → **Fix (inst|class):** {the concrete change, one line}
+∙ **L1.** `[{category}]` {defect, one sentence} `{file}:{line}`  
+  → **Fix (inst|class|log):** {the concrete change, or where it is logged}
 
 <!-- numbered L1, L2, ...; delete unused findings, or replace whole section with "None." -->
 
@@ -53,6 +53,7 @@ reads this report, so the glyph is placed by hand, and two of the three characte
   2. the defect line ends with TWO trailing spaces — the hard break that keeps the fix on its own line.
   3. the fix line starts with two NBSP (U+00A0): plain spaces there are stripped as paragraph
      continuation, and the fix loses its indent.
+`{category}` is one of bug, doc-fact, security, doc-form, exotic, speculative, style, test (skills/my-review/SKILL.md, "Triage — what gets fixed").
 Every finding carries a fix line. Two explicit exceptions:
   → **Fix:** none — trade-off owned: {why living with it is the decision}
   → **Fix (inst):** {change} — a `class` fix exists ({what it is}) but costs {cost}; overrule me if you disagree

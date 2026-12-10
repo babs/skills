@@ -1,15 +1,19 @@
 ---
 name: swarm-review
-description: Use when the user asks for a "swarm review", "multi-angle review", "parallel review", "review from all perspectives", or `/swarm-review` — or when a large or cross-cutting change warrants independent review from several angles at once before commit. Dispatches one focused agent per angle (security, resiliency, code quality, functional, documentation, global coherence, tests/coverage) and consolidates findings.
+description: Use when the user asks for a "swarm review", "multi-angle review", "parallel review", "review from all perspectives", or `/swarm-review` — or when a risk-sensitive change (personal data, auth, data loss, infra) warrants independent review from several angles at once before commit. Dispatches one focused agent per selected angle (functional, resiliency, tests/coverage, code quality + coherence always; security and documentation when the change calls for them) and consolidates findings.
 allowed-tools: Bash(git diff *), Bash(git status *), Bash(git worktree *), Bash(git log *), Bash(git rev-parse *), Bash(git merge-base *), Bash(git branch *), Bash(gh pr *), Bash(glab mr view *), Bash(glab mr diff *), Bash(echo *), Read, Grep, Glob, Agent, SendMessage
-version: "1.10.0"
+version: "1.11.0"
 ---
 
 # Swarm Review
 
-Dispatch **seven** parallel review agents over the same scope, each with a single, focused lens. Consolidate their findings into one prioritised report.
+Dispatch parallel review agents over the same scope, one per selected lens (code-quality and global-coherence share one agent). Consolidate their findings into one prioritised report.
 
-This skill is the parallel, lens-per-agent counterpart of `my-review` (which does everything in one pass). Prefer this when changes are large or risk-sensitive enough that depth-per-axis matters more than reviewer-token cost.
+**Pick the lenses the change can feed.** Always: functional, resiliency, tests-coverage, and code-quality + global-coherence (one agent). Security: only with a network, auth, untrusted-input, secret, personal-data or infra surface. Documentation: only when docs, specs, comments or the behaviour they describe changed. Name the skipped lenses and why in the report. If the user asks for "all seven", run all seven as separate agents.
+
+**Two swarm rounds at most.** A round 2 only after a Critical or High fix in code; other fixes are re-read inline per `skills/iterative-review/SKILL.md` ("Loop"). Re-reviews after round 1 cover the fix hunks and their callers only; after round 2, a single fresh `my-review` agent on the remaining fix hunks, per `skills/iterative-review/SKILL.md` ("Loop"). "Until exhausted" or "loop until clean" means: stop at the first round with no Critical or High.
+
+This skill is the parallel, lens-per-agent counterpart of `my-review` (which does everything in one pass). Prefer this when changes are risk-sensitive enough that depth-per-axis matters more than reviewer-token cost.
 
 ## Scope resolution
 
@@ -30,17 +34,17 @@ If the scope is empty (no diff, no files), stop and tell the user — don't spaw
 
 ## Spawn the swarm
 
-Send **one** message with **seven** `Agent` tool uses in parallel. Use `subagent_type: "general-purpose"` (full tool access for grep/read/web; the exclusive resource belongs to the token holder below). Each prompt must be self-contained: the agent has no view of this conversation.
+Send **one** message with one `Agent` tool use per selected lens, in parallel. Use `subagent_type: "general-purpose"` (full tool access for grep/read/web; the exclusive resource belongs to the token holder below). Each prompt must be self-contained: the agent has no view of this conversation.
 
-Pass `run_in_background: false` on all seven — when the harness honours it, each call returns its lens report as the tool result, which is the cleanest collection path. **Do not assume it took.** A spawn result saying the agent is now running, or that it will receive instructions via its mailbox, means the call was backgrounded regardless and that report will arrive later as a message. Read each spawn result and know which mode you are in: background agents report through notifications that arrive interleaved, out of order, and alongside idle/availability events that look like completion but carry no findings. The collection ledger below is what makes either mode safe — it is not optional in the synchronous case either.
+Pass `run_in_background: false` on every lens agent — when the harness honours it, each call returns its lens report as the tool result, which is the cleanest collection path. **Do not assume it took.** A spawn result saying the agent is now running, or that it will receive instructions via its mailbox, means the call was backgrounded regardless and that report will arrive later as a message. Read each spawn result and know which mode you are in: background agents report through notifications that arrive interleaved, out of order, and alongside idle/availability events that look like completion but carry no findings. The collection ledger below is what makes either mode safe — it is not optional in the synchronous case either.
 
 For every agent, the prompt MUST include:
 
 - **Role line** — e.g. *"You are the security reviewer in a multi-agent swarm. Stay strictly within your lens; other agents cover the rest."*
 - **Stance line** — the lens-specific operating assumption from the table below. This is **not** a persona ("act grumpy"); it's a frame that biases what the agent prioritises without distorting tone. Include it verbatim in the prompt.
-- **Scope block** — the diff, the changed-files list, the change summary, and the feature-wide context from the step above, with the instruction: *"review the feature as a whole, not the hunk; a defect an earlier commit of the branch introduced is in scope, and every fix must be right for the whole feature."*
+- **Scope block** — the diff, the changed-files list, the change summary, and the feature-wide context from the step above, with the instruction: *"review the feature as a whole, not the hunk; a defect an earlier commit of the branch introduced is in scope, and every fix must be right for the whole feature."* Re-reviews: the Prior-round context below narrows this to the fix hunks and their callers. Plus the project profile in one line: what it is, who uses it, its real threat model; findings are judged against it, not against a generic production service.
 - **Lens checklist** — the specific items from the table below for that perspective.
-- **Output contract** — must return findings using the template in `template.md` (severity-graded: Critical / High / Medium / Low / Positive), with `file:line` and a tiered fix line (`→ **Fix (inst|class):**`, canonical: `skills/my-review/SKILL.md` ("The fix bar")) for every finding, plus a **complexity index** for the fix: `cx:S` (localized — one line / one file, no design impact), `cx:M` (multi-site, or needs a new test / small refactor), `cx:L` (design-level or cross-cutting change). Severity says how much it hurts; complexity says how much it costs to fix — report both, never let one influence the other. No prose preamble. Do **not** number findings (the consolidator assigns IDs after dedup).
+- **Output contract** — must return findings using the template in `template.md` (severity-graded: Critical / High / Medium / Low / Positive), with a category tag per `skills/my-review/SKILL.md` ("Triage — what gets fixed"), `file:line` and a tiered fix line (`→ **Fix (inst|class|log):**`, canonical: `skills/my-review/SKILL.md` ("The fix bar")) for every finding, plus a **complexity index** for the fix: `cx:S` (localized — one line / one file, no design impact), `cx:M` (multi-site, or needs a new test / small refactor), `cx:L` (design-level or cross-cutting change). Severity says how much it hurts; complexity says how much it costs to fix — report both, never let one influence the other. No prose preamble. Do **not** number findings (the consolidator assigns IDs after dedup).
 - **Delivery channel** — *"Your report is your final message. If you are running in the background, deliver it with `SendMessage` to `main` — plain output does not reach the consolidator. If you did not run the analysis, say exactly that; a stated 'did not run' beats a report reconstructed from memory."*
 - **Boundary reminder** — *"If a finding sits on the border of another lens, mention it once and tag `[overlap:<lens>]`; do not expand into that lens."*
 - **Execution mandate** — *"Prefer running over reading. If the code can be executed, execute it: run the
@@ -56,8 +60,8 @@ For every agent, the prompt MUST include:
   your own worktree, never in the tree under review — no mutation, no worktree; remove it as soon as
   the check is done. Recipe and collection filter: `skills/my-review/SKILL.md` ("The evidence bar");
   put your lens in the name, `review-wt-<short-sha>-<lens>-$$`.
-- **Prior-round context** (re-reviews only) — list what the previous round fixed, and instruct: *"verify
-  those fixes hold; hunt for what they introduced."* Fixes are unreviewed code.
+- **Prior-round context** (re-reviews only) — list what the previous round fixed and logged, and instruct: *"review only
+  those fixes' hunks and their callers; verify they hold; hunt for what they introduced; do not re-raise logged items without new evidence."* Fixes are unreviewed code.
 
 ### The seven lenses
 
@@ -71,6 +75,8 @@ For every agent, the prompt MUST include:
 | **global-coherence** | *"Assume the repo already has the utilities and patterns this needs. Did the author find them, or build a parallel one?"* | Architectural fit, naming/module conventions consistent with the rest of the repo, no parallel implementations of existing utilities, layering respected, public surface kept small |
 | **tests-coverage** | *"Assume someone refactors this next sprint without reading the tests. Will the tests catch the breakage?"* | Are new code paths tested? Are edge cases covered? Test quality (no over-mocking, deterministic, fast), missing regression tests for the bug being fixed, coverage of error paths |
 
+The code-quality+coherence agent gets both stances and both checklists, and tags its findings `[lens:code-quality+coherence]`.
+
 The per-agent **Execution mandate** above IS the evidence bar (canonical: `skills/my-review/SKILL.md` ("The evidence bar")) — it reaches the sub-agents through their prompts; the consolidator itself only merges and never files unverified findings of its own.
 
 **Sweep worktrees before spawning and after collecting** — the selection command is in
@@ -79,7 +85,7 @@ dead agent's worktree belongs to nobody, and an unswept one survives until someo
 
 ## Collect — a lens has delivered only when its findings are in hand
 
-Keep a ledger of the seven lenses and close it before consolidating. A lens is delivered when you hold
+Keep a ledger of the selected lenses and close it before consolidating. A lens is delivered when you hold
 its findings text: the `Agent` tool result, or a message from that agent carrying the findings.
 
 **Nothing else counts as delivery.** An idle notification, an availability event, a status line, a
@@ -90,17 +96,18 @@ Treating one as completion is how a swarm gets declared finished, or failed, whi
 When the ledger is short:
 
 1. Re-request once, from that agent, naming the delivery channel and restating the output contract.
-2. Still nothing after that single re-request: stop chasing. Record the lens as **NOT DELIVERED**.
+   A lens still running 15 minutes after every other lens delivered gets that re-request then.
+2. Still nothing after that single re-request (10 more minutes): stop chasing. Record the lens as **NOT DELIVERED**.
 
-Never synthesize a missing lens's findings, never infer them from another lens, and never let a
-missing lens pass silently — it appears as `NOT DELIVERED` in the micro-summary, and the verdict cannot
-be `ship` while coverage is incomplete. Say plainly which lenses are missing when presenting the report.
+Never synthesize or infer a missing lens's findings, and never let it pass silently. Mark it
+`NOT DELIVERED` in the micro-summary and name it when presenting the report. The verdict cannot be
+`ship` while any selected lens is missing.
 
 ## Consolidate
 
 Once the ledger is closed:
 
-1. **Merge** findings into a single report grouped by severity (Critical → Low → Positive), each finding tagged with its source lens and complexity index, e.g. `[security] cx:S SQL string built via concatenation src/db.py:42` followed by its `→ **Fix (inst|class):**` line.
+1. **Merge** findings into a single report grouped by severity (Critical → Low → Positive), each finding tagged with its category (`skills/my-review/SKILL.md` ("Triage — what gets fixed")), source lens and complexity index, e.g. `[security] [lens:security] cx:S SQL string built via concatenation src/db.py:42` followed by its `→ **Fix (inst|class|log):**` line.
 2. **Deduplicate** — if two lenses raised the same `file:line` with the same root cause, keep one entry and list both lens tags.
 3. **Assign stable IDs** during consolidation (`C1, C2, … H1, H2, …`) so the user can reference findings in follow-up (`"apply C1 and H3"`). Subagents do **not** number their own findings — numbering is the consolidator's job after dedup.
 4. **Question a lens rather than guess.** Every agent stays addressable by name after its report lands
@@ -138,8 +145,8 @@ whose flow by design acts on findings):
 - Show the full consolidated report to the user and **stop**. Do not edit files, apply fixes, or run any
   mutating command in the same turn — not even "trivial" or "quick win" findings.
 - Fixes happen only after the user explicitly selects findings (e.g. *"apply C1 and H3"*, *"fix all
-  Highs"*). A general "go ahead" earlier in the conversation does not pre-authorise acting on findings
-  the user has not seen.
+  Highs"*). A general "go ahead" earlier in the conversation
+  does not pre-authorise acting on findings the user has not seen.
 - When invoked from another skill or loop, the report is still surfaced in full before anything acts on
   it; the caller's own flow then decides what happens next.
 
@@ -148,17 +155,18 @@ whose flow by design acts on findings):
 Once the consolidated report is printed **in full**, ask how far down the severity ladder to go — as a
 plain-text numbered list, in the same message, so the choice is explicit and the report stays visible:
 
-1. **Fix everything** — from the first Critical to the last Low.
-2. **Critical + High + Medium** — leave Lows.
-3. **Critical + High** — leave Medium and Low.
-4. **AI-proposed scope** — you propose the explicit list of findings worth addressing (by ID), cutting
+1. **Triage** — every Critical and High (`doc-fact` included), plus the Medium/Low tagged `bug` or `security`; log the rest per `skills/my-review/SKILL.md` ("Triage — what gets fixed"). The default.
+2. **Fix everything** — from the first Critical to the last Low.
+3. **Critical + High + Medium** — leave Lows.
+4. **Critical + High** — leave Medium and Low.
+5. **AI-proposed scope** — you propose the explicit list of findings worth addressing (by ID), cutting
    across severities on judgement rather than a clean severity band. The user approves before you fix.
-5. **Something else** — user names a subset (specific finding IDs, a single severity, or "none").
+6. **Something else** — user names a subset (specific finding IDs, a single severity, or "none").
 
 Drop any option that would be redundant or empty — when two would cover the exact same findings (e.g.
-no Lows makes 1 and 2 identical), keep only one. If nothing actionable was found, skip the menu and say
+no Lows makes 2 and 3 identical), keep only one. If nothing actionable was found, skip the menu and say
 so. The complexity index is useful here: a `cx:L` Medium may be worth deferring while a `cx:S` Low is
-free, so option 4 should weigh cost against severity rather than following the band.
+free, so option 5 should weigh cost against severity rather than following the band.
 
 **When invoked from another skill or loop** (`iterative-review`, `ship-feature`, `implement-loop`, or
 any caller whose flow acts on findings by design): print the full report, then **skip the menu and hand

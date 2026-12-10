@@ -9,7 +9,7 @@ description: >-
   (the user stays and approves each fix scope) or implement-loop (runs every phase alone, the user
   reviews at the merge). Offer both; never pick one for the user.
 allowed-tools: Read, Write, Edit, Glob, Grep, AskUserQuestion
-version: "1.2.0"
+version: "1.3.0"
 ---
 
 # Spec a feature before building it
@@ -120,6 +120,11 @@ declares its own — that is the field `ship-feature` keys on to know when a mig
 
 Routine calls made while writing this spec, so they are visible and overturnable.
 - <decision> — because <reason>.
+
+## Logged deviations
+
+Review findings logged, not fixed, per `my-review` Triage. Read at merge time.
+- <finding, category> — <why it is not worth fixing>.
 ```
 
 ## 3. Small features

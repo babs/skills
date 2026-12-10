@@ -5,14 +5,16 @@ description: Thorough review of all project changes. Use BEFORE committing featu
 # image, scaffold a throwaway) — a review skill that can only read ships hypotheses. Write is for
 # scratch files; the review itself must not modify the tree under review.
 allowed-tools: Bash, Write, Read, Grep, Glob, WebSearch, WebFetch
-version: "1.8.0"
+version: "1.9.0"
 ---
 
 ## Context
 
 Review the changes taking into consideration maintainability, security, resilience and performance. Seek and surface issues, search for unhappy paths problems (inc. but not limited to race conditions). Never hiding issues or caveats and never taking shortcut for easiness/laziness. Tend to operational excellence and reduced risks.
 
-Review as if this code will run in production under heavy load at 3 AM with no one awake to fix it. Consider the impact on surrounding code, not just the diff in isolation. Prioritize findings by actual risk -- don't flood with style nits when there are logic bugs.
+Review as if this code will run where it really runs, at 3 AM with no one awake to fix it: production under heavy load for a service, the owner's machine for a local tool, a visitor's browser for a static page. Consider the impact on surrounding code, not just the diff in isolation. Prioritize findings by actual risk -- don't flood with style nits when there are logic bugs.
+
+Judge against the project's real threat model and real users. If the brief omits them, state your reading in one line at the top of the report. An edge case no real use or realistic attacker reaches is `exotic` (see Triage below).
 
 ## Task
 
@@ -27,7 +29,7 @@ Review as if this code will run in production under heavy load at 3 AM with no o
 - **Readability**: keep the cognitive load low, go simple but not naive
 - **Language idiomacy**: check it's coherent with the ecosystem and the general instruction from CLAUDE.md
 - **Check online**: in case of doubt or time inconsistency check online.
-- **Documentation**: if documentation exists (README, guides, etc.), verify accuracy against actual code (endpoints, config, usage examples, CLI flags). Any inconsistency between documentation/specs and actual code or behavior is **High severity at minimum** — never rate it Medium or below
+- **Documentation**: verify docs, specs and comments against actual code and behaviour (endpoints, config, usage examples, CLI flags). A false statement (`doc-fact`) is **High at minimum, never lower**. Correct text that is incomplete or awkwardly worded is not false: Low, `doc-form`.
 - **Test and codecov**: if defined in the project, run the test suite and coverage, analyse/complete tests and code cov focussing on functional code; report every failure, replayed on the base per the evidence bar, as a finding
 - **Pre-commit hooks**: if the project defines pre-commit hooks (or equivalent lint/format gates), run them on the changes and report any failure as a finding
 
@@ -44,6 +46,34 @@ base ref in the report.
 - Judge every fix against the whole feature: repairing the newest hunk while an earlier commit keeps
   the same broken shape is an `inst` fix where one feature-wide `class` fix exists.
 - The feature is the boundary — unrelated pre-existing repo debt stays out.
+- Exception: a re-review round (round 2+) covers the earlier fixes' hunks and their callers only.
+
+## Triage — what gets fixed, what gets logged
+
+Tag every finding with one category. The category, not the severity, decides Medium and Low:
+
+| Category | What it is | Medium / Low |
+|---|---|---|
+| `bug` | wrong behaviour, or unacceptable cost (latency, memory, leaks), on a path real use reaches; a test that passes when the code is broken | fix |
+| `doc-fact` | doc, spec or comment that states something false about the code | never below High |
+| `security` | defect inside the project's real threat model | fix |
+| `doc-form` | doc that is correct but incomplete, or could be worded better | log |
+| `exotic` | needs input or timing no real user or realistic attacker produces; security outside the threat model | log |
+| `speculative` | no defect today, a possible one later | log |
+| `style` | naming, duplication, taste refactor | log |
+| `test` | extra coverage or test hardening with no defect behind it | log |
+
+- Code = any file a tool or an agent executes (source, config, CI, prompts, `SKILL.md`, rules); doc = text
+  nothing executes. "A fix in code" means the fix touched code.
+- Critical and High are always fixed. Only `bug`, `doc-fact` and `security` may be rated High or
+  Critical; a logged category is Medium at most.
+- The fixer may move a `bug`, `doc-fact` or `security` finding to a logged category only with
+  evidence (`file:line` or command output), recorded next to the original category; a contested
+  Critical/High goes to the user.
+- Log = one line where the user's or project's instructions say, else the spec's "Logged deviations" section, else `docs/deviations.md`, so the owner sees it at merge time. Pure cosmetics: drop it.
+- A `doc-fact` rated below High is raised to High before triage.
+- Unsure between `bug` and `exotic`? Name the real user or attacker who triggers it. None: `exotic`.
+- A logged finding from an earlier round does not come back without new evidence.
 
 ## The evidence bar — reading is not verification
 
@@ -91,7 +121,7 @@ Measurement hygiene:
 
 ## The fix bar — do not propose decoration
 
-Every fix you propose is one of three tiers. Name the tier.
+Every fix you propose is one of three tiers (plus `log` for a finding Triage logs). Name the tier.
 
 | Tier | What it is | Verdict |
 |---|---|---|
@@ -143,7 +173,8 @@ edits stops being mistakable for a review of what ships. Re-emit it after applyi
 tree moved, so the old digest is stale by construction.
 <!-- /block -->
 
-**Every finding names its fix, with its tier.** A defect without a proposed change is half a review: the
+**Every finding names its category, its fix and its tier.** For a Medium/Low logged per Triage
+above, use tier `log` and name the log target on the fix line. A defect without a proposed change is half a review: the
 reader has to re-derive the remedy you already worked out. One line, concrete enough to act on — the
 file and the change, not "improve error handling". Two explicit exceptions: a trade-off you consciously
 own (`Fix: none — trade-off owned: …`) and an `inst` you chose over an existing `class` fix (name it
@@ -162,17 +193,19 @@ Once the review is printed **in full**, do **not** start fixing. In the same mes
 the report, ask the user how far down the severity ladder to go — as a plain-text numbered list, so
 the choice is explicit and the report stays visible:
 
-1. **Fix everything** — from the first Critical to the last Low.
-2. **Critical + High + Medium** — leave Lows.
-3. **Critical + High** — leave Medium and Low.
-4. **AI-proposed scope** — you propose the explicit list of findings worth addressing (by
+1. **Triage** — every Critical and High (`doc-fact` included), plus the Medium/Low tagged `bug` or `security`; log the rest (`skills/my-review/SKILL.md` ("Triage — what gets fixed")). The default.
+2. **Fix everything** — from the first Critical to the last Low.
+3. **Critical + High + Medium** — leave Lows.
+4. **Critical + High** — leave Medium and Low.
+5. **AI-proposed scope** — you propose the explicit list of findings worth addressing (by
    ID), cutting across severities on judgement rather than a clean severity band. The user
    approves the list before you fix it.
-5. **Something else** — user names a subset (specific finding IDs, a single severity, or "none").
+6. **Something else** — user names a subset (specific finding IDs, a single severity, or "none").
 
 Drop any option that would be redundant or empty — when two options would cover the exact
-same findings (e.g. no Lows makes 1 and 2 identical), keep only one. If the review found
-nothing actionable, skip the menu entirely and say so.
+same findings (e.g. no Lows makes 2 and 3 identical), keep only one. If the review found
+nothing actionable, skip the menu entirely and say so. A scope the user already set (in this
+thread, in CLAUDE.md or in project notes) is applied without the menu.
 
 **When invoked from another skill or loop** (`iterative-review`, `ship-feature`,
 `implement-loop`, or any caller whose flow acts on findings by design): still print the full
@@ -180,10 +213,13 @@ report in the mandated format, then **skip the menu and hand back** — the call
 the fix scope, and asking here stalls its loop. The menu is for direct `/my-review` invocations.
 
 Apply exactly the selected scope, nothing beyond it. Findings left out of scope stay in the
-printed review as the record of what was consciously waived.
+printed review as the record of what was consciously waived; under Triage, write the logged ones
+where `skills/my-review/SKILL.md` ("Triage — what gets fixed") says.
 
 Re-read the applied fixes under the same bar before closing — they are unreviewed code, and their
-scope is the fix hunks, not another feature-wide pass.
+scope is the fix hunks, not another feature-wide pass. Any post-review edit other than a Critical/High fix in code
+(doc fixes and logged-deviation lines included) is re-read inline, by you: its diff, the tests covering it and their result,
+then a fresh `Reviewed-tree:` line.
 
 Once the selected scope is applied, close the turn with the self-grade below. A review that printed
 findings and applied nothing is not graded.

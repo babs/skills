@@ -8,7 +8,7 @@ description: >-
   loop per phase, with a human checkpoint at merge. Mode not stated → ask one question, supervised
   (ship-feature) or autonomous (this skill); never default to either loop.
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent, SendMessage, Skill, TaskCreate, TaskUpdate, TaskList, AskUserQuestion
-version: "1.8.0"
+version: "1.9.0"
 ---
 
 # Implement from handoff — the autonomous build loop
@@ -118,8 +118,10 @@ or for lack of an `Agent` tool → implement here and say which.
 ### 1.2 Test + DUAL guards (both, every iteration — not just one)
 - With AC tracking on, each test written for an AC cites it as `<source id>-AC3` in a comment or
   docstring.
-- Run the **test suite**, `pre-commit run --all-files` (if configured), and **coverage** — coverage
-  must **not decrease** vs baseline (a floor, not decoration).
+- Every iteration: the tests covering the changed files, and `pre-commit run --all-files` (if
+  configured). A test-only fix re-runs only those tests.
+- Before each §1.6 commit: the **full suite** (browser and e2e included) and **coverage**, which
+  must **not decrease** vs baseline.
 - A `Dockerfile` in the tree makes the **image a gate**: `make docker-build` on every iteration that
   touches packaging, dependencies or files the Dockerfile copies, and once per phase regardless.
   Docker unavailable on this host → recorded as skipped, by name — never silently.
@@ -144,7 +146,7 @@ or for lack of an `Agent` tool → implement here and say which.
   that output, never from the subagent's summary.
 
 ### 1.3 Review
-Run a review pass with `my-review` (focused) or `swarm-review` (broad / multi-angle). Feature work
+Run a review pass with `my-review` (default) or `swarm-review` (risk-sensitive: personal data, auth, data loss, infra; never for size alone). Feature work
 MUST pass a review before commit. `swarm-review` dispatches its own reviewers; `my-review` runs as
 below.
 
@@ -162,8 +164,10 @@ message carrying the report, nothing else. The prompt states:
   there except the auto-fixing gates below, and the `Reviewed-tree:` digest is stamped from that
   tree;
 - the base ref, plus the spec, phase and AC ids when there are some;
-- from round 2: the earlier fixes, to be verified while hunting for what they introduced, and the
-  waivers (`Accept` items, in iterative-review) with their reasons, re-raised only on new evidence;
+- the project profile in one line: what it is, who uses it, its real threat model;
+- from round 2: the scope is the earlier fixes' hunks and their callers only. Verify each fix holds
+  and hunt for what it introduced. Pass the `Accept` and `Log` waivers with their reasons, re-raised
+  only on new evidence;
 - edit nothing in that tree, auto-fixing gates (pre-commit, formatters) included: run them in a
   throwaway worktree;
 - return the report verbatim, closed with the `Reviewed-tree:` line, stamped by the reviewer with
@@ -173,10 +177,18 @@ message carrying the report, nothing else. The prompt states:
 On return, recompute the `Reviewed-tree:` line in the intended tree and require equality. A
 mismatch, no report, or no `Reviewed-tree:` line → re-dispatch once with the path restated, never
 triage; again → review inline and say so. Print the returned report in full, unmodified; the user
-does not see agent output. The fix decision stays here. Three rounds per change under review at
-most; a fix that would reverse an earlier round's fix is a design disagreement → stop and surface
-it; cap reached → the including skill takes the remaining findings, fixed or waived per its own
-rules. Sweep dead
+does not see agent output. The fix decision stays here.
+
+- Run a new round only after a Critical or High fix in code. Re-read any other post-review edit
+  inline (a non-C/H fix, a doc fix, a logged-deviation line), no fresh agent: print its diff, run
+  the tests covering it, cite the command and result, restamp `Reviewed-tree:`.
+- Cap: three fresh-agent rounds per change under review (one slice in implement-loop, the whole
+  change elsewhere). Re-reviews of its fixes count against the three; inline re-reads do not.
+- A fix that would reverse an earlier round's fix is a design disagreement: stop and surface it.
+- Cap reached with a Critical/High open: no commit, the user decides. Otherwise the including skill
+  takes the remaining findings, fixed, logged or waived per its own rules.
+
+Sweep dead
 reviewers' worktrees after each round, selection command in `skills/my-review/SKILL.md` ("The
 evidence bar"). No `Agent` tool in this harness → review inline and say so.
 <!-- /include -->
@@ -186,14 +198,22 @@ evidence bar"). No `Agent` tool in this harness → review inline and say so.
 - **Do not stop at the happy path.** Hunt edge cases relevant to the change: empty / null / missing
   inputs, absent env/config/credentials, partial or out-of-order results, boundary values,
   concurrency / cancellation / mid-operation failure, error and exception flows, lazy/conditional
-  paths that only fire at runtime, resource cleanup on failure.
+  paths that only fire at runtime, resource cleanup on failure. Only the ones real use or a
+  realistic attacker reaches; the rest are `exotic`. No edge-case hunt beyond the first review
+  round.
+- **Triage first**: fix or log findings, without asking, per
+  `skills/my-review/SKILL.md` ("Triage — what gets fixed").
+- **Same point failing twice**: simplify your fix or your guard before the next attempt. Never stack
+  another exception; never rewrite project rules or the spec.
 - Worker mode: fixes go via `SendMessage` to the worker that built the slice, under the §1.1
   contract; wait for its reply before §1.2. Slice built by fan-out (§6), or worker gone → a fresh
   worker with a §1.1 brief plus the findings.
-- A finding is **addressed** only when its edge cases are handled **or** explicitly **waived with
-  reasoning**. Every waiver goes on the unaddressed-points list — never silent.
-- **Re-run 1.3 on the fixes** (same slice, same round cap) before 1.5 — a fix is
-  unreviewed code, and 1.5 is a coherence read, not a review.
+- A finding is **addressed** only when its edge cases are handled, it is **logged** per Triage, **or**
+  it is explicitly **waived with reasoning**. Every waiver goes on the unaddressed-points list —
+  never silent.
+- **Re-run 1.3 on the fixes** (same slice, same round cap) before 1.5 only when a Critical or
+  High fix touched code; any other fix is re-read inline per the block above — a fix is unreviewed
+  code, and 1.5 is a coherence read, not a review.
 
 ### 1.5 Coherence check (last gate before commit)
 A deliberate end-to-end read of the slice's logic: does it actually do what it claims; are all edges
@@ -272,7 +292,8 @@ tree.
 ## 7. Exit
 The loop ends when all phases meet DoD, the unaddressed list is empty or every remaining item is a
 recorded conscious waiver, both guards pass on the final state, and the MR is prepared for human
-review. Report: phases done, final guard/coverage state, the unaddressed/waived list, and the MR link.
+review. Report: phases done, final guard/coverage state, the unaddressed/waived list, the logged
+deviations (one line each), and the MR link.
 With AC tracking on, list each AC not struck through with the test that cites it. A spec-feature
 spec → tick the ACs not struck through, set `Status: shipped`, update `specs/README.md`, and commit
 them before preparing the MR.
