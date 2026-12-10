@@ -2,7 +2,7 @@
 name: iterative-review
 description: Iterate review + fix rounds on changed code until the tree is clean. Use before committing when changes are substantial or risky and a single pass isn't enough — when the user says "iterative review", "review until clean", "loop review and fix", or wants findings fixed and re-reviewed automatically. One of the accepted pre-commit reviews alongside /my-review and /swarm-review (prefer these when installed, otherwise an equivalent review skill), ahead of /smart-commit or an equivalent commit flow.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, Skill, AskUserQuestion
-version: "1.8.0"
+version: "1.9.0"
 ---
 
 ## Task
@@ -26,25 +26,26 @@ end of the turn, or waiting for the user to react to findings. The only legitima
 
 ## Loop
 
-For each round (max 3):
+For each round (max 3; round 2+ only after a Critical/High fix in code, see the block below):
 
 1. **Assess** — invoke the review skill per the dispatch below. Capture every finding, then keep going in the same turn: triage (step 2), display the table (step 3), fix (step 4).
-2. **Triage** each finding into exactly one bucket:
-   - **Fix** — real bug, test-provable defect, missing defense-in-depth on a security-relevant path (classify against OWASP Top 10 / OWASP API Security Top 10 and CWE where it applies), documentation out of sync with the code (README / ADR / help text / API reference / OpenAPI spec / example payloads that no longer match reality), or style violation that blocks the lint/test gate.
+2. **Triage** each finding into exactly one bucket, by its category (`skills/my-review/SKILL.md` ("Triage — what gets fixed")):
+   - **Fix** — Critical/High (`doc-fact` included); Medium/Low tagged `bug` or `security`; any style failure that blocks the lint/test gate.
+   - **Log** — Medium/Low tagged `doc-form`, `exotic`, `speculative`, `style` or `test` that does not block the gate. One line where Triage says; not fixed, not re-raised without new evidence.
    - **Accept** — the finding is a trade-off whose cost is acceptable (e.g., a counter that does not persist across restarts). Record *why* in the triage table and the commit message; add a code comment only when it states a constraint the code cannot show.
    - **Escalate** — the finding touches a design decision or extends scope beyond the original change. Surface to the user; do not silently expand scope.
 3. **Display the triage table, then proceed straight to Fix without waiting for approval:**
 
    | Finding | Bucket | Fix / Comment / Reason |
    |---|---|---|
-   | ... | Fix / Accept / Escalate | ... |
+   | ... | Fix / Log / Accept / Escalate | ... |
 
    The table is informational — the user can follow along and interrupt; do not pause for confirmation. If they interject, adjust the table and continue.
 4. **Fix** the items in the Fix bucket only. Keep diffs minimal. Do not refactor adjacent code.
 5. **Gate** — before re-assessing, all of the following must pass on the changed code. The commands below are examples; pick the project's equivalent:
    - build — e.g., `go build ./...`, `cargo build`, `npm run build`, `python -m compileall`, `terraform validate`
    - static analysis — e.g., `go vet ./...`, `mypy`, `ruff check`, `tsc --noEmit`, `cargo clippy`
-   - unit / integration tests — e.g., `go test ./...`, `pytest`, `cargo test`, `npm test`
+   - unit / integration tests covering the changed files — e.g., `go test ./pkg/...`, `pytest tests/test_x.py`; the full suite (browser and e2e included) runs once, before handing back, not every round
    - concurrency / stress checks where the language supports them — e.g., `go test -race`, `pytest -p xdist`, `cargo test --release`
    - project lint gate — `pre-commit run --all-files` if `.pre-commit-config.yaml` exists; otherwise the repo's documented lint entrypoint (`make lint`, `npm run lint`, …)
    - doc-alignment check — spot-check that any README / spec / examples touched by the change still match the code (a stale curl example in README is a lint-equivalent gate failure).
@@ -66,8 +67,10 @@ message carrying the report, nothing else. The prompt states:
   there except the auto-fixing gates below, and the `Reviewed-tree:` digest is stamped from that
   tree;
 - the base ref, plus the spec, phase and AC ids when there are some;
-- from round 2: the earlier fixes, to be verified while hunting for what they introduced, and the
-  waivers (`Accept` items, in iterative-review) with their reasons, re-raised only on new evidence;
+- the project profile in one line: what it is, who uses it, its real threat model;
+- from round 2: the scope is the earlier fixes' hunks and their callers only. Verify each fix holds
+  and hunt for what it introduced. Pass the `Accept` and `Log` waivers with their reasons, re-raised
+  only on new evidence;
 - edit nothing in that tree, auto-fixing gates (pre-commit, formatters) included: run them in a
   throwaway worktree;
 - return the report verbatim, closed with the `Reviewed-tree:` line, stamped by the reviewer with
@@ -77,10 +80,18 @@ message carrying the report, nothing else. The prompt states:
 On return, recompute the `Reviewed-tree:` line in the intended tree and require equality. A
 mismatch, no report, or no `Reviewed-tree:` line → re-dispatch once with the path restated, never
 triage; again → review inline and say so. Print the returned report in full, unmodified; the user
-does not see agent output. The fix decision stays here. Three rounds per change under review at
-most; a fix that would reverse an earlier round's fix is a design disagreement → stop and surface
-it; cap reached → the including skill takes the remaining findings, fixed or waived per its own
-rules. Sweep dead
+does not see agent output. The fix decision stays here.
+
+- Run a new round only after a Critical or High fix in code. Re-read any other post-review edit
+  inline (a non-C/H fix, a doc fix, a logged-deviation line), no fresh agent: print its diff, run
+  the tests covering it, cite the command and result, restamp `Reviewed-tree:`.
+- Cap: three fresh-agent rounds per change under review (one slice in implement-loop, the whole
+  change elsewhere). Re-reviews of its fixes count against the three; inline re-reads do not.
+- A fix that would reverse an earlier round's fix is a design disagreement: stop and surface it.
+- Cap reached with a Critical/High open: no commit, the user decides. Otherwise the including skill
+  takes the remaining findings, fixed, logged or waived per its own rules.
+
+Sweep dead
 reviewers' worktrees after each round, selection command in `skills/my-review/SKILL.md` ("The
 evidence bar"). No `Agent` tool in this harness → review inline and say so.
 <!-- /block -->
@@ -89,7 +100,7 @@ evidence bar"). No `Agent` tool in this harness → review inline and say so.
 
 Stop when **any** of these holds:
 
-- **Empty** — no Critical or High findings remain, the gate is green, and remaining Medium/Low findings are Accept items (trade-offs recorded in the triage table).
+- **Empty** — no Critical or High findings remain, the gate is green, and remaining Medium/Low findings are Log or Accept items (recorded in the triage table).
 - **Iteration cap** — 3 rounds completed. Summarize remaining findings with triage buckets and hand back to the user with "escalation needed".
 - **Oscillation detected** — see below.
 
@@ -103,7 +114,7 @@ Fresh reviewers know earlier rounds only through their prompt and can still flip
 
 ## Scope discipline
 
-- Scope is the **whole feature** — `<merge-base>...HEAD` plus uncommitted work — not merely this round's diff, and not the whole repository.
+- Scope is the **whole feature** — `<merge-base>...HEAD` plus uncommitted work — not merely this round's diff, and not the whole repository. Round 2+: the earlier fixes' hunks and their callers only (block above).
 - Pre-existing lint/test problems in files you did not touch: note them and skip, unless they block the green-gate. If they block, suppress via config (with a comment naming what the suppression covers) rather than expanding the diff.
 - Do not introduce new features, refactors, or abstractions that were not flagged by the review.
 - Documentation updates count as in-scope when the change alters behavior the doc describes. Out-of-scope doc drift (unrelated stale sections) should be noted to the user, not silently fixed.
@@ -120,7 +131,7 @@ Closing recap with the same table shape as the pre-Fix display, plus the outcome
 
 | Finding | Bucket | Outcome |
 |---|---|---|
-| ... | Fix / Accept / Escalate | diff / comment / escalated note |
+| ... | Fix / Log / Accept / Escalate | diff / logged where / comment / escalated note |
 
 Plus the base ref the scope was resolved against, the gate result (green / which check failed) and a one-line note on whether oscillation was detected and how it was handled.
 
@@ -137,6 +148,34 @@ base ref in the report.
 - Judge every fix against the whole feature: repairing the newest hunk while an earlier commit keeps
   the same broken shape is an `inst` fix where one feature-wide `class` fix exists.
 - The feature is the boundary — unrelated pre-existing repo debt stays out.
+- Exception: a re-review round (round 2+) covers the earlier fixes' hunks and their callers only.
+
+## Triage — what gets fixed, what gets logged
+
+Tag every finding with one category. The category, not the severity, decides Medium and Low:
+
+| Category | What it is | Medium / Low |
+|---|---|---|
+| `bug` | wrong behaviour, or unacceptable cost (latency, memory, leaks), on a path real use reaches; a test that passes when the code is broken | fix |
+| `doc-fact` | doc, spec or comment that states something false about the code | never below High |
+| `security` | defect inside the project's real threat model | fix |
+| `doc-form` | doc that is correct but incomplete, or could be worded better | log |
+| `exotic` | needs input or timing no real user or realistic attacker produces; security outside the threat model | log |
+| `speculative` | no defect today, a possible one later | log |
+| `style` | naming, duplication, taste refactor | log |
+| `test` | extra coverage or test hardening with no defect behind it | log |
+
+- Code = any file a tool or an agent executes (source, config, CI, prompts, `SKILL.md`, rules); doc = text
+  nothing executes. "A fix in code" means the fix touched code.
+- Critical and High are always fixed. Only `bug`, `doc-fact` and `security` may be rated High or
+  Critical; a logged category is Medium at most.
+- The fixer may move a `bug`, `doc-fact` or `security` finding to a logged category only with
+  evidence (`file:line` or command output), recorded next to the original category; a contested
+  Critical/High goes to the user.
+- Log = one line where the user's or project's instructions say, else the spec's "Logged deviations" section, else `docs/deviations.md`, so the owner sees it at merge time. Pure cosmetics: drop it.
+- A `doc-fact` rated below High is raised to High before triage.
+- Unsure between `bug` and `exotic`? Name the real user or attacker who triggers it. None: `exotic`.
+- A logged finding from an earlier round does not come back without new evidence.
 
 ## The evidence bar — reading is not verification
 
@@ -184,7 +223,7 @@ Measurement hygiene:
 
 ## The fix bar — do not propose decoration
 
-Every fix you propose is one of three tiers. Name the tier.
+Every fix you propose is one of three tiers (plus `log` for a finding Triage logs). Name the tier.
 
 | Tier | What it is | Verdict |
 |---|---|---|

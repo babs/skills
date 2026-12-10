@@ -3,13 +3,13 @@ name: council-review
 description: Use when the user says "council", "council review", "quorum review", "cross-provider review", "review with Sol", "review with Codex", "review with Gemini", or `/council-review`, or wants a change reviewed by another model family before commit.
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
-version: "1.2.2"
+version: "1.3.0"
 ---
 
 # Council review
 
 Each round, Claude Opus, GPT Sol and, when available, Gemini Neon review the same tree in parallel.
-On a split, a contested finding or a score gap, each seat reads the others' reports and answers them
+On a contested Critical/High finding, each seat reads the others' reports and answers them
 in its own session (round N.5). You consolidate, fix, gate, and dispatch a fresh round until every
 seated member approves.
 
@@ -44,7 +44,13 @@ seated member approves.
 3. Run the project gate (build, lint, tests, `pre-commit run --all-files` if configured). Note
    pre-existing failures, replayed on the base. The results go in the brief so members do not rerun
    the full suite against shared resources.
-4. Write intent and out-of-scope in 1-2 sentences.
+4. Write intent, out-of-scope and the stop condition in 1-3 sentences: what "good enough" means
+   for this change (e.g. "the 3 known leaks are blocked, no false positive"), not a spec AC. A
+   Critical/High is fixed regardless; a Medium/Low outside the stop condition is logged.
+   - Doc-only change (code vs doc per `skills/my-review/SKILL.md` ("Triage — what gets fixed")): one
+     round plus its N.5; a Critical/High still disputed after it is **Stuck**, the user decides.
+   - The council reviews code and plans, never item by item on data (triage rows, inventories): one
+     judge plus an evidence pass handles data, the council sees only the disputed items.
 5. Resolve `<method>` = absolute path of `../my-review/` from this skill's base directory, never the
    tree under review. `test -r <method>/SKILL.md && test -r <method>/template.md`, else stop and report.
 6. Run `mktemp -d "$(git -C <tree> rev-parse --absolute-git-dir)/council-review.XXXXXX"` once;
@@ -113,6 +119,7 @@ Wait for the completion notices. Do not poll, and do not edit the tree while a r
 Council review, seat <Claude|Codex|Gemini>, round <N>. Review only: do not edit this tree, commit, push,
 comment on PRs, or start subagents.
 Tree: <abs path>. Base: <sha>. Intent: <intent>. Out of scope: <scope>.
+Profile: <what it is, who uses it, real threat model>. Stop condition: <bar from step 1.4>.
 Gate results: <commands + pass/fail, pre-existing failures named>.
 Diff: git -C <tree> diff <base>; git -C <tree> status --short (read untracked files too).
 Method: read <method>/SKILL.md and follow its Task, doctrine and Output
@@ -127,8 +134,8 @@ VERDICT: APPROVE | CHANGES
 Reviewed-tree: <line stamped per my-review "Output">
 ```
 
-From round 2, append: the ledger (`fixed:` / `disputed:` / `accepted:` with evidence), the diff since
-the last round, and "verify the fixes hold and hunt for what they introduced; mark each old id
+From round 2, append: the ledger (`fixed:` / `disputed:` / `accepted:` / `logged:` with evidence), the diff since
+the last round, and "review only the fixes' hunks and their callers; verify the fixes hold and hunt for what they introduced; mark each old id
 `resolved` or `still open: <reason>`; re-raise waivers only on new evidence".
 
 ## 3. Collect
@@ -148,9 +155,9 @@ once; still mismatched, the seat is `NOT DELIVERED` as above.
 
 Run it when any of these holds, else go to 4:
 
-- verdicts split: at least one `APPROVE` and one `CHANGES`;
-- a seat contradicts another seat's finding, or the seats rate one finding 2+ severity levels apart;
-- scores 3+ points apart.
+- a seat contradicts another seat's Critical or High finding;
+- the seats rate one finding 2+ severity levels apart across the High line (one says Critical or
+  High, another Medium or below).
 
 At most one per round, outside the budget. Do not edit the tree between round N and N.5: the
 digest must not move.
@@ -222,8 +229,8 @@ merged table:
   (`Claude+Gemini`).
 - Check every finding yourself. A finding raised by every seat is not proof; a single-seat finding is
   not noise.
-- Buckets as `skills/iterative-review/SKILL.md` ("Loop") step 2: **Fix**, **Accept** (owned trade-off,
-  reason recorded), **Escalate** (design or scope change, goes to the user).
+- Buckets per `skills/iterative-review/SKILL.md` ("Loop") step 2: **Fix**, **Log** (also any
+  Medium/Low outside the step-1.4 stop condition), **Accept**, **Escalate**.
 - When seats contradict each other, put each claim and your evidence in the row. Do not average.
 
 Proceed to fixes without waiting for approval, as in `iterative-review`.
@@ -239,15 +246,17 @@ Proceed to fixes without waiting for approval, as in `iterative-review`.
 
 ## 6. Next round or stop
 
-Budget: 3 rounds. Up to 5 only for security, auth, permissions, data loss or concurrency while a
-Critical/High with evidence stays open, or when the user asks.
+Budget: 3 rounds; a doc-only change gets one round plus its N.5 (step 1.4). Up to 5 only for
+security, auth, permissions, data loss or concurrency while a Critical/High with evidence stays
+open, or when the user asks. Severity follows the tool's real threat model: on a local, single-user
+or read-only tool, an attacker who must already write the user's files or home is `exotic`, logged.
 
 | State | Action |
 |---|---|
 | Every seated member `APPROVE` on the current digest, no Escalate open, gate green | **Agreed.** Stop. |
-| No fix since the last round, no Critical/High open, every open finding Accepted, gate green | **Agreed, waivers recorded.** Stop. |
+| No Critical/High fix in code since the last round, no Critical/High open, every open finding Logged or Accepted, gate green | **Agreed, waivers recorded.** Stop. Other fixes made since are re-read inline (diff, targeted tests cited) and listed in the report. |
 | An Escalate finding open, an item disputed after two replies, or budget spent | **Stuck.** Show each side in 2-3 lines; the user decides. Budget end is not approval. |
-| Any fix since the last round, or a finding disputed | Next round, fresh dispatch for every seat. |
+| A Critical or High fix in code since the last round, or a Critical/High disputed | Next round, fresh dispatch for every seat. |
 | Any other state | **Stuck**, handled as above. |
 
 First matching row wins.
@@ -273,12 +282,14 @@ Rounds: <N>. Outcome: agreed | agreed, waivers recorded | stuck | blocked
 - A round N.5 adds a `Round <N>.5` column.
 - A seat that gave no score: `no score`. Never invent one. Gemini never seated: one line saying why
   (no Neon id, no `bwrap`), no table row. Effort only when it was set and verified.
-- Then: fixed / accepted / escalated findings with reasons, diff size before and after, gate result.
+- Then: fixed / logged / accepted / escalated findings with reasons, diff size before and after, gate result.
 - If a PR/MR is open and the user asked to update it, put this section in its description. Edit the
   description, never post a comment.
 
-Stamp only an `agreed` exit (waivers or not) whose digest equals the last round's. Any other exit
-prints no `Reviewed-tree:` line: what changed after the last round is unreviewed.
+Stamp an `agreed` exit (waivers or not) when its digest equals the last round's, or when every
+change since was re-read inline per step 6 (diff, covering tests, result printed): stamp the current
+digest then. Any other exit prints no `Reviewed-tree:` line: what changed after the last round is
+unreviewed.
 
 <!-- include: skills/my-review/SKILL.md#reviewed-tree -->
 **Stamp what was reviewed.** End the report with the digest of the exact tree the findings describe:

@@ -3,13 +3,13 @@ name: ship-feature
 description: >-
   Use when the user says "implement the spec", "build feature NNN", "ship it", or asks to implement
   work that has a file in specs/ and has said they stay in the loop. Implements the approved spec
-  phase by phase with the full quality loop (tests, review until clean, swarm-review for large
+  phase by phase with the full quality loop (tests, review until no Critical/High, swarm-review for risky
   features, smart-commit), human-paced. If the user asks for autonomous, unattended, or AFK
   execution, says "take it from here", "do the whole thing", "I'll check back later", or hands the
   work and leaves — use implement-loop instead, even when a specs/ file exists. Mode not stated →
   ask one question, supervised or autonomous; never default to either loop.
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Agent, Skill, AskUserQuestion
-version: "1.9.0"
+version: "1.10.0"
 ---
 
 # Ship a feature — the quality loop
@@ -20,7 +20,7 @@ addressed, and is committed with an honest message — that is the deliverable.
 The loop, per phase of the spec:
 
 ```
-implement → tests → run tests → my-review → fix ALL → my-review (clean?) → [swarm-review] → tests + coverage → smart-commit
+implement → tests → run tests → my-review → fix per triage → my-review (C/H fixed?) → [swarm-review] → tests + coverage → smart-commit
 ```
 
 ## 0. Before touching code
@@ -117,8 +117,10 @@ message carrying the report, nothing else. The prompt states:
   there except the auto-fixing gates below, and the `Reviewed-tree:` digest is stamped from that
   tree;
 - the base ref, plus the spec, phase and AC ids when there are some;
-- from round 2: the earlier fixes, to be verified while hunting for what they introduced, and the
-  waivers (`Accept` items, in iterative-review) with their reasons, re-raised only on new evidence;
+- the project profile in one line: what it is, who uses it, its real threat model;
+- from round 2: the scope is the earlier fixes' hunks and their callers only. Verify each fix holds
+  and hunt for what it introduced. Pass the `Accept` and `Log` waivers with their reasons, re-raised
+  only on new evidence;
 - edit nothing in that tree, auto-fixing gates (pre-commit, formatters) included: run them in a
   throwaway worktree;
 - return the report verbatim, closed with the `Reviewed-tree:` line, stamped by the reviewer with
@@ -128,25 +130,34 @@ message carrying the report, nothing else. The prompt states:
 On return, recompute the `Reviewed-tree:` line in the intended tree and require equality. A
 mismatch, no report, or no `Reviewed-tree:` line → re-dispatch once with the path restated, never
 triage; again → review inline and say so. Print the returned report in full, unmodified; the user
-does not see agent output. The fix decision stays here. Three rounds per change under review at
-most; a fix that would reverse an earlier round's fix is a design disagreement → stop and surface
-it; cap reached → the including skill takes the remaining findings, fixed or waived per its own
-rules. Sweep dead
+does not see agent output. The fix decision stays here.
+
+- Run a new round only after a Critical or High fix in code. Re-read any other post-review edit
+  inline (a non-C/H fix, a doc fix, a logged-deviation line), no fresh agent: print its diff, run
+  the tests covering it, cite the command and result, restamp `Reviewed-tree:`.
+- Cap: three fresh-agent rounds per change under review (one slice in implement-loop, the whole
+  change elsewhere). Re-reviews of its fixes count against the three; inline re-reads do not.
+- A fix that would reverse an earlier round's fix is a design disagreement: stop and surface it.
+- Cap reached with a Critical/High open: no commit, the user decides. Otherwise the including skill
+  takes the remaining findings, fixed, logged or waived per its own rules.
+
+Sweep dead
 reviewers' worktrees after each round, selection command in `skills/my-review/SKILL.md` ("The
 evidence bar"). No `Agent` tool in this harness → review inline and say so.
 <!-- /include -->
 
-## 5. Fix ALL findings — no exceptions
+## 5. Fix findings per triage — no silent skips
 
-Every finding gets one of exactly two outcomes:
+Every finding gets one of exactly three outcomes, decided by `skills/my-review/SKILL.md` ("Triage — what gets fixed"):
 
-- **Fixed** — at the root cause, with the edge cases it implies, not just the line the reviewer pointed at.
+- **Fixed** — every Critical and High (`doc-fact` included), and the Medium/Low tagged `bug` or `security`: at the root cause, with the edge cases real use reaches, not just the line the reviewer pointed at.
+- **Logged** — the Medium/Low tagged `doc-form`, `exotic`, `speculative`, `style` or `test`: one line where Triage says, no fix.
 - **Waived** — explicitly, in writing, with the reason, surfaced to the user. Never silently.
 
 "I'll do it later" is not an outcome. A finding you skip is a finding you ship.
 
 **A fix ships with the test that fails without it.** Write the fix, then *delete it* and watch the test
-go red. If it stays green, you have written decoration and the bug will come back.
+go red (every `bug` and `security` fix; a doc or comment fix needs no test). If it stays green, you have written decoration and the bug will come back.
 
 **Fix the class, not the instance, when you can.** Reviews grade fixes `deco`/`inst`/`class` (`deco` = a
 promise, "keep these in sync"; `inst` = repairs this occurrence; `class` = makes the defect
@@ -156,15 +167,16 @@ and name what the `class` fix would have cost.
 
 ## 6. Review again — `my-review`
 
-Re-run it on the fixed tree, dispatched as in step 4. Fixes introduce their own bugs; a fix that was
-never reviewed is unreviewed code. Repeat 5 → 6 until a review comes back clean, nothing beyond
-recorded waivers, within the step-4 round cap.
+Re-run it on the fixed tree, dispatched as in step 4, when a Critical or High fix touched code: fixes
+introduce their own bugs. Other fixes are re-read inline (step-4 block). Repeat 5 → 6 until no Critical/High is
+open and every Medium/Low is fixed (re-read inline), logged or waived, within the step-4 round cap.
 
-## 7. Large feature → `swarm-review`
+## 7. Risky feature → `swarm-review`
 
-If the feature is large — touches multiple layers (DB + API + UI), changes auth/permissions, handles
-money or personal data, or is simply big — run `swarm-review` for the multi-angle pass (security,
-resiliency, tests, coherence, docs). Then **go back to step 5**: every finding gets fixed or waived.
+Run `swarm-review` when the feature is risky: multiple layers (DB + API + UI), auth/permissions,
+money or personal data. Size alone is not a trigger. For personal data, ask the owner first what
+must be clean (the deliverable only, or also the history and intermediate files) and review against
+that. Then **go back to step 5**: fix, log or waive every finding.
 
 **Always** swarm-review — regardless of size — when the change touches any of: a migration, the DB
 engine/session wiring or pool/timeout settings, a health/readiness probe, graceful-shutdown/lifespan
@@ -172,7 +184,7 @@ wiring, an outbound HTTP call, authentication, or **personal data**. These are t
 changes whose failure mode is an outage rather than a bug, and they are usually small enough to feel
 safe.
 
-Rule of thumb otherwise: if you hesitate about whether it is large, it is large.
+Rule of thumb otherwise: if you hesitate about whether a failure would be an outage or a data leak, it is risky.
 
 ## 8. Tests + coverage
 
