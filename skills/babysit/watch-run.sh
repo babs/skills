@@ -26,6 +26,8 @@ needs jq mktemp
 readonly OBJ='length == 1 and (.[0] | type == "object")' ARR='length > 0 and all(.[]; type == "array")'
 errors=0
 errf=$(mktemp)
+# Bash 5.3 can spin in EXIT cleanup when TERM interrupts a command substitution.
+trap 'exit 143' TERM
 trap 'rm -f "$errf"' EXIT
 # fetch VAR SHAPE CMD...: stores CMD's stdout in VAR when it exits 0 with JSON whose slurped values
 # pass the jq predicate SHAPE, else counts an error; exits 3 after MAX_ERRORS errors in a row.
@@ -126,7 +128,7 @@ EOF
     local want=$1 name=$2
     shift 2
     rc=0
-    env PATH="$dir:$PATH" WATCH_RUN_POLL=0 WATCH_RUN_MAX_ERRORS=2 "$@" timeout "${TO:-10}" bash "$self" "${ARGS[@]}" >/dev/null 2>&1 || rc=$?
+    env PATH="$dir:$PATH" WATCH_RUN_POLL=0 WATCH_RUN_MAX_ERRORS=2 "$@" timeout --kill-after=1s "${TO:-10}" bash "$self" "${ARGS[@]}" >/dev/null 2>&1 || rc=$?
     if [[ "$rc" != "$want" ]]; then
       echo "selftest FAIL ${name}: rc=${rc}, want ${want}" >&2
       fails=$((fails + 1))
