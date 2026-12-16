@@ -1,9 +1,9 @@
 ---
 name: sitrep
-description: Live status of the current work, and in T3 Code of every thread of the project. Use when the user asks "status?", "where are we?", "what's left?", "is it pushed?", "anything for me?", "are we done?", "what do you need from me?", "task status", "thread status", "what's running?", or comes back after being away.
+description: One-shot live status of current work and all T3 project threads ("status?", "where are we?", "what's left?", "anything for me?"). Not for ongoing watching (babysit).
 # ToolSearch: T3 tools are deferred and must be loaded before the first call.
 allowed-tools: Bash, ToolSearch, mcp__t3-code__t3_thread_list, mcp__t3-code__t3_thread_read
-version: "1.0.0"
+version: "1.0.1"
 ---
 
 # Sitrep

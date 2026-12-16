@@ -1,9 +1,9 @@
 ---
 name: recall
-description: Use when the user says "recall the discussion on X", "search our conversations", "search my past conversations", "look at past discussions", "which conversation covered X", "find the original conversation", "search the other threads for X", "we covered this before", "search my shell history", or refers to earlier work, a past project or a past decision absent from this session. Not for the current repo's code or git history, nor the live state of running threads (sitrep).
+description: Search past T3 threads, Claude transcripts, project memories, and shell history ("recall the discussion on X", "we covered this before", "search my shell history"). Not for live thread status (sitrep) or current repo git history.
 # ToolSearch: T3 tools are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, ToolSearch, mcp__t3-code__t3_project_list, mcp__t3-code__t3_thread_search, mcp__t3-code__t3_thread_read
-version: "1.0.0"
+version: "1.0.1"
 ---
 
 # Recall

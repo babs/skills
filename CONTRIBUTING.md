@@ -44,27 +44,29 @@ convey those; a snippet can.
 
 **Nothing auto-loads rules today.** The `paths:` frontmatter documents which files a rule governs —
 declarative metadata for humans and future tooling, not a live mechanism. A rule reaches an agent
-through two explicit paths only: a skill references it via `${CLAUDE_PLUGIN_ROOT}/rules/<file>`, and
-the shared blocks below inject its code into the skills mechanically. Code belongs in the rule because
-the rule is the **canonical copy** — one place to bump, every include follows — not because anything
-loads it by glob. (If a hook ever consumes `paths:`, rewrite this paragraph.)
+explicitly when a skill references it via `${CLAUDE_PLUGIN_ROOT}/rules/<file>` (or when a shared
+block mechanically injects a snippet). Code belongs in the rule because the rule is the **canonical
+copy** — one place to bump, every pointer follows — not because anything loads it by glob. (If a
+hook ever consumes `paths:`, rewrite this paragraph.)
 
 **Code in a rule must have been run.** Not "looks right" — run. Every defect this repo shipped past
 review was plausible-looking prose that nobody executed.
 
 ## Shared blocks: drift is a CI failure, not a discipline problem
 
-The init skills need to *show* the code, not just point at it. So the code is duplicated — but
-**mechanically**, never by hand:
+When two or more skills genuinely need the exact same bytes inline (for example, the `Reviewed-tree:`
+command across review and commit skills), duplicate them **mechanically**, never by hand:
 
 ````markdown
-rules/python.md              skills/python-init/SKILL.md
-<!-- block: fastapi-deps --> <!-- include: rules/python.md#fastapi-deps -->
-```toml                      ```toml
-...                          ...same bytes, injected...
-```                          ```
-<!-- /block -->              <!-- /include -->
+skills/my-review/SKILL.md          skills/smart-commit/SKILL.md
+<!-- block: reviewed-tree -->      <!-- include: skills/my-review/SKILL.md#reviewed-tree -->
+```bash                            ```bash
+...                                ...same bytes, injected...
+```                                ```
+<!-- /block -->                    <!-- /include -->
 ````
+
+Init skills point directly at `${CLAUDE_PLUGIN_ROOT}/rules/<file>` instead of copying rule blocks.
 
 Use a block **only when two or more files genuinely need the same bytes**. A skill that can simply
 *point* at its rule (`${CLAUDE_PLUGIN_ROOT}/rules/<file>`) should point — the init skills require the
@@ -77,10 +79,9 @@ full plugin install anyway (rules/ present), so "must stand alone" is not a reas
 - `python3 scripts/sync_blocks.py --fix` — regenerates the copies from their canonical blocks.
 
 **The canonical block wins.** Change it there; run `--fix`; commit both. Skills may declare blocks too
-(e.g. `skills/my-review/SKILL.md#review-doctrine`, mechanically included by `iterative-review`;
-`swarm-review` references it in prose through its per-agent execution mandate;
-`skills/iterative-review/SKILL.md#fresh-review`, included by `ship-feature` and `implement-loop`) —
-same mechanism, same gate.
+(e.g. `skills/my-review/SKILL.md#reviewed-tree`, mechanically included by `iterative-review`,
+`swarm-review`, `council-review`, and `smart-commit`; `skills/my-review/template.md#finding-format`,
+included by `swarm-review/template.md`) — same mechanism, same gate.
 
 This exists because "remember to keep them in sync" failed, repeatedly: `fastapi>=0.115` vs `>=0.118`,
 four different `useradd` invocations, two divergent Dockerfiles. Enforce constraints with CI, not with
@@ -98,11 +99,12 @@ commit.
 
 ## Per-skill `version:` — gated, not remembered
 
-A `skills/*/SKILL.md` whose bytes changed since the merge-base must declare a **higher** `version:`;
+A skill with any file changed under `skills/<name>/` since the merge-base (`SKILL.md` or any
+companion file/script) must declare a **higher** `version:` in `skills/<name>/SKILL.md`;
 `scripts/validate-skills.sh` fails otherwise (check 4c). It compares against the base, not `HEAD` —
 the convention is one bump per PR, so later commits on the same branch need no second bump. A skill
-that only receives a propagated shared block still counts: its bytes changed, consumers pin nothing,
-and the frontmatter version is the only signal that an installed skill moved.
+that only receives a propagated shared block or a companion edit still counts: its bytes changed,
+consumers pin nothing, and the frontmatter version is the only signal that an installed skill moved.
 
 The gate needs a base, and takes the cheapest one on offer: `CI_MERGE_REQUEST_DIFF_BASE_SHA` on
 GitLab, the `pull_request` payload on GitHub, then a merge-base against `origin/<default-branch>`.
@@ -161,12 +163,14 @@ file's `__version__`, when the rule states two versions, or when either side is 
    `(canonical for …)` — and it must match **exactly one**. Neither side counts `#` lines inside
    YAML frontmatter or inside ``` / ~~~ fences, so a pointer shown *as an example* in a fence is
    documentation, not a live pointer. The gate keys on the *path*: a `("…")` parenthetical is only a
-   pointer when a `rules/<file>.md` or `skills/<name>/<file>.md` path precedes it, so ordinary prose
+   pointer when preceded by `rules/<file>.md`, `skills/<name>/<file>.md`, or a relative companion
+   link `[<label>](<file>.md)` (resolved against the source file's directory), so ordinary prose
    like ``` `zap`'s "sugared" logger ``` is not checked. Line wraps between the path and the
    parenthetical are tolerated, and curly quotes are normalised.
 
    Sources scanned: `skills/**.md`, `rules/**.md`, and this file. Bare references (no section) are
-   existence-checked too, for both `rules/<file>.md` and `skills/<name>/SKILL.md`.
+   existence-checked too, for `rules/<file>.md`, `skills/<name>/<file>.md`, and relative links
+   `[<label>](<file>.md)`.
 3. If a skill must *show* the rule's code, wrap it in a `<!-- block: -->` and include it (above).
 4. `bash scripts/validate-skills.sh` must pass.
 

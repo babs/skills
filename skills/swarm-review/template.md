@@ -61,7 +61,7 @@ reads this report, so the glyph is placed by hand, and two of the three characte
   2. the defect line ends with TWO trailing spaces — the hard break that keeps the fix on its own line.
   3. the fix line starts with two NBSP (U+00A0): plain spaces there are stripped as paragraph
      continuation, and the fix loses its indent.
-`{category}` is one of bug, doc-fact, security, doc-form, exotic, speculative, style, test (skills/my-review/SKILL.md, "Triage — what gets fixed").
+`{category}` is one of bug, doc-fact, security, doc-form, exotic, speculative, style, test (skills/my-review/SKILL.md, "Triage").
 Every finding carries a fix line. Two explicit exceptions:
   → **Fix:** none — trade-off owned: {why living with it is the decision}
   → **Fix (inst):** {change} — a `class` fix exists ({what it is}) but costs {cost}; overrule me if you disagree

@@ -1,9 +1,9 @@
 ---
 name: shall-settle
-description: Settle a T3 Code thread once nothing is left waiting on an agent, a watcher or the user. Use when the user says "shall-settle", "settle the thread", "can we settle?", "put this thread away if it's done", or asks whether a T3 thread still waits on anything.
+description: Check if a T3 thread still waits on anything and settle it once clear ("shall-settle", "settle the thread", "can we settle?").
 # ToolSearch: T3 tools are deferred and must be loaded before the first call.
 allowed-tools: Bash, ToolSearch, CronList, mcp__t3-code__t3_pending_request, mcp__t3-code__t3_thread_list, mcp__t3-code__t3_thread_read, mcp__t3-code__list_scheduled_tasks, mcp__t3-code__unwatch_pull_request, mcp__t3-code__t3_thread_organize, mcp__t3-code__t3_thread_update
-version: "1.2.0"
+version: "1.2.1"
 ---
 
 # Shall settle

@@ -83,7 +83,6 @@ Both lines can end up as valid NDJSON — and the second one is still worthless.
   resolves to `Any`: wrong argument types and typo'd attributes on fastapi/httpx/sqlalchemy calls pass
 - detect-secrets: `detect-secrets scan > .secrets.baseline`
 
-<!-- block: mypy-config -->
 ```toml
 [tool.mypy]
 python_version = "3.14"
@@ -95,14 +94,12 @@ strict_optional = true
 warn_return_any = true
 warn_unused_configs = true
 ```
-<!-- /block -->
 
 ## Default stack (FastAPI) — the source of truth
 
 **These floors are canonical.** `python-init` and `fullstack-init` both scaffold them; when a skill and
 this file disagree, this file wins. Bump them here, not in a skill.
 
-<!-- block: fastapi-deps -->
 ```toml
 dependencies = [
     "fastapi>=0.140",
@@ -121,12 +118,10 @@ dependencies = [
     "opentelemetry-exporter-otlp>=1.44",
 ]
 ```
-<!-- /block -->
 
 The base dev group (a project that needs more — e.g. `aiosqlite` for a DB test layer — extends this
 list *in its own file* and says why; a block boundary must never cut through a TOML value):
 
-<!-- block: fastapi-dev-deps -->
 ```toml
 [dependency-groups]
 dev = [
@@ -134,7 +129,6 @@ dev = [
     "mypy>=2", "ruff>=0.16", "pre-commit>=4.6", "detect-secrets>=1.5",
 ]
 ```
-<!-- /block -->
 
 Always set `name` and `version` in `[project]`, `requires-python = ">=3.14"`.
 

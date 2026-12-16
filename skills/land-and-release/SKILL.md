@@ -1,9 +1,9 @@
 ---
 name: land-and-release
-description: Use when the user orders a landing, such as "land", "land it", "go land", "land the feature", "land and release", "review, commit, land", "merge", "merge the PR", "merge the MR", "merge and release", "merge if confident", "up to the merge", "push, merge and release", "cut a release", "take it to prod", or hands over a reviewed branch or an open PR/MR to finish. Also when a watched PR goes green on work already delegated up to merge or beyond. Not for land or merge as a plain verb or under a negation ("it will land", "merge these files", a merge conflict, "no land without a go"), nor a commit, push or PR/MR with no merge asked (smart-commit). Unbuilt work goes through ship-feature or implement-loop first.
+description: Execute end-to-end delivery from commit through merge, release, or prod ("land", "merge the PR/MR", "cut a release", "take it to prod"), or resume when a watched PR goes green on delegated merge work. Not for plain-verb/negated uses ("it will land", "merge these files", a merge conflict, "no land without a go") or commit/push/PR without merge (smart-commit). Unbuilt work goes through ship-feature or implement-loop first.
 # ToolSearch: T3 tools are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, Skill, AskUserQuestion, ToolSearch, mcp__t3-code__unwatch_pull_request
-version: "1.2.0"
+version: "1.2.1"
 ---
 
 # Land and release
@@ -17,7 +17,7 @@ version: "1.2.0"
 ## Preflight
 
 1. Forge from `git remote get-url origin`: `gh` for GitHub, `glab` for GitLab.
-2. Review: the current tree passed `/my-review`, `/iterative-review` or `/swarm-review`. Not reviewed: run one now. Fix or log findings per `skills/my-review/SKILL.md` ("Triage — what gets fixed"), and re-review after a Critical/High fix in code. Copy the logged deviations into the PR description. A finding needing the user's decision blocks the run. Never call a tree ready without a review.
+2. Review: the current tree passed `/my-review`, `/iterative-review` or `/swarm-review`. Not reviewed: run one now. Fix or log findings per `skills/my-review/SKILL.md` ("Triage"), and re-review after a Critical/High fix in code. Copy the logged deviations into the PR description. A finding needing the user's decision blocks the run. Never call a tree ready without a review.
 3. Read the repo's conventions, one line each, reused below:
    - merge method: repo settings or `git log --merges` on the default branch
    - release mechanism: release-please, goreleaser, tag-triggered workflow, `chore(release)` commits, CHANGELOG
