@@ -1,10 +1,10 @@
 ---
 name: handoff
-description: Use when the user says "do a handoff", "make me a handoff", "continue in a new thread", "the rest happens in a new thread", "open another thread for X", "prepare a dedicated thread for X", or when context runs long and the work must continue in another session. Not for a prompt that already hands you a handoff doc to continue or build from, nor child work whose result comes back to this thread.
+description: Hand off current work to a fresh thread/session ("do a handoff", "continue in a new thread", "open another thread for X"). Not for resuming an existing handoff doc or child delegation.
 argument-hint: "What will the next session be used for?"
 # ToolSearch: T3 tools are deferred and must be loaded before the first call.
 allowed-tools: Read, Write, Bash, ToolSearch, mcp__t3-code__t3_thread_launch, mcp__t3-code__delegate_task
-version: "1.0.0"
+version: "1.0.1"
 ---
 
 <!-- Adapted from mattpocock/skills `handoff`, MIT: see LICENSE next to this file. -->

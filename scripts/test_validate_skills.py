@@ -298,11 +298,85 @@ class ValidateSkillsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("Ghost Heading", r.stdout)
 
+    def test_missing_companion_file_ref_fails(self) -> None:
+        self._add_skill("caller", "\nSee `skills/caller/ghost.md` for details.\n")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("references skills/caller/ghost.md, which does not exist", r.stdout)
+
+    def test_missing_relative_companion_link_fails(self) -> None:
+        self._add_skill("caller", "\nRead [ghost.md](ghost.md) first.\n")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("references skills/caller/ghost.md, which does not exist", r.stdout)
+
+    def test_relative_companion_section_pointer_missing_fails(self) -> None:
+        self._add_skill("caller", '\nSee [templates.md](templates.md) ("Ghost Heading").\n')
+        (self.root / "skills" / "caller" / "templates.md").write_text("# Templates\n\n## Real\n")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("Ghost Heading", r.stdout)
+
+    def test_relative_companion_section_pointer_ambiguous_fails(self) -> None:
+        self._add_skill("caller", '\nSee [templates.md](templates.md) ("Node.js").\n')
+        (self.root / "skills" / "caller" / "templates.md").write_text(
+            "# Node.js & Rust Templates\n\n## Node.js\n"
+        )
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("matches 2 headings", r.stdout)
+
+    def test_relative_companion_section_pointer_valid_passes(self) -> None:
+        self._add_skill("caller", '\nSee [templates.md](templates.md) ("Node.js").\n')
+        (self.root / "skills" / "caller" / "templates.md").write_text("# Templates\n\n## Node.js\n")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_invalid_fenced_toml_in_rule_fails(self) -> None:
+        (self.root / "rules" / "python.md").write_text(
+            GOOD_RULE + '\n```toml\ndependencies = ["fastapi>=0.140]\n```\n'
+        )
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("invalid TOML", r.stdout)
+
+    def test_invalid_fenced_toml_in_skill_companion_fails(self) -> None:
+        self._add_skill("caller", "\nSee [templates.md](templates.md).\n")
+        (self.root / "skills" / "caller" / "templates.md").write_text(
+            '# Templates\n\n```toml\n[tool.ruff\nline-length = 110\n```\n'
+        )
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("invalid TOML", r.stdout)
+
+    def test_valid_fenced_toml_passes(self) -> None:
+        (self.root / "rules" / "python.md").write_text(
+            GOOD_RULE + '\n```toml\ndependencies = ["fastapi>=0.140"]\n```\n'
+        )
+        r = run(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_invalid_indented_fenced_toml_fails(self) -> None:
+        (self.root / "rules" / "python.md").write_text(
+            GOOD_RULE + '\n- item:\n  ```toml\n  [tool.ruff\n  line-length = 110\n  ```\n'
+        )
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("invalid TOML", r.stdout)
+
+    def test_invalid_four_backtick_fenced_toml_fails(self) -> None:
+        (self.root / "rules" / "python.md").write_text(
+            GOOD_RULE + '\n````toml\n[tool.ruff\nline-length = 110\n````\n'
+        )
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("invalid TOML", r.stdout)
+
     def _go_pair(self, std_vars: str, scaffold_vars: str) -> None:
         (self.root / "rules" / "golang.md").write_text(f"# go\n\n```go\nvar (\n{std_vars})\n```\n")
         (self.root / "skills" / "go-init").mkdir(parents=True, exist_ok=True)
-        (self.root / "skills" / "go-init" / "SKILL.md").write_text(
-            GOOD_SKILL + f"\n```go\nvar (\n{scaffold_vars})\n```\n"
+        (self.root / "skills" / "go-init" / "templates.md").write_text(
+            f"# templates\n\n```go\nvar (\n{scaffold_vars})\n```\n"
         )
 
     def test_go_standard_without_its_scaffolder_fails(self) -> None:
@@ -336,7 +410,7 @@ class ValidateSkillsTest(unittest.TestCase):
         # away — the gate would stop gating silently.
         (self.root / "rules" / "golang.md").write_text("# go\n\nno var block here\n")
         (self.root / "skills" / "go-init").mkdir(parents=True)
-        (self.root / "skills" / "go-init" / "SKILL.md").write_text(GOOD_SKILL + "\nnone either\n")
+        (self.root / "skills" / "go-init" / "templates.md").write_text("# templates\nnone either\n")
         r = run(self.root)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("no Go build-time var block", r.stdout)
@@ -349,8 +423,8 @@ class ValidateSkillsTest(unittest.TestCase):
             "# go\n\n```go\nvar (\n\tVersion = \"v0.0.0\"\n\tBuilder = \"unknown\"\n)\n```\n"
         )
         (self.root / "skills" / "go-init").mkdir(parents=True)
-        (self.root / "skills" / "go-init" / "SKILL.md").write_text(
-            GOOD_SKILL + '\n```go\nvar (\n\tVersion = "v0.0.0"\n)\n```\n'  # Builder missing
+        (self.root / "skills" / "go-init" / "templates.md").write_text(
+            '# templates\n```go\nvar (\n\tVersion = "v0.0.0"\n)\n```\n'  # Builder missing
         )
         r = run(self.root)
         self.assertEqual(r.returncode, 1, r.stdout)
@@ -364,8 +438,8 @@ class ValidateSkillsTest(unittest.TestCase):
             "# go\n\n```go\nvar (\n    Version = \"v0.0.0\"\n    Builder = \"unknown\"\n)\n```\n"
         )
         (self.root / "skills" / "go-init").mkdir(parents=True)
-        (self.root / "skills" / "go-init" / "SKILL.md").write_text(
-            GOOD_SKILL + '\n```go\nvar (\n\tVersion = "dev"\n\tBuilder = "n/a"\n)\n```\n'
+        (self.root / "skills" / "go-init" / "templates.md").write_text(
+            '# templates\n```go\nvar (\n\tVersion = "dev"\n\tBuilder = "n/a"\n)\n```\n'
         )
         r = run(self.root)
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -660,6 +734,42 @@ class VersionBumpGateTest(unittest.TestCase):
     def test_non_skill_edit_passes(self) -> None:
         (self.root / "rules" / "python.md").write_text(GOOD_RULE + "\nmore prose\n")
         self.assertEqual(run(self.root).returncode, 0)
+
+    def test_companion_file_edit_without_version_bump_fails(self) -> None:
+        comp = self.root / "skills" / "demo" / "companion.md"
+        comp.write_text("# Companion\n\nv1\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "add companion")
+        git(self.root, "update-ref", "refs/remotes/origin/master", "HEAD")
+        comp.write_text("# Companion\n\nv2\n")
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("skills/demo/SKILL.md changed since", r.stdout)
+
+    def test_companion_file_edit_with_version_bump_passes(self) -> None:
+        comp = self.root / "skills" / "demo" / "companion.md"
+        comp.write_text("# Companion\n\nv1\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "add companion")
+        git(self.root, "update-ref", "refs/remotes/origin/master", "HEAD")
+        comp.write_text("# Companion\n\nv2\n")
+        self._edit(self._skill(), "1.0.1")
+        self.assertEqual(run(self.root).returncode, 0)
+
+    def test_companion_moved_between_skills_requires_source_bump(self) -> None:
+        other = self.root / "skills" / "other" / "SKILL.md"
+        other.parent.mkdir()
+        other.write_text(GOOD_SKILL)
+        comp = self.root / "skills" / "demo" / "companion.md"
+        comp.write_text("# Companion\n\nunique body for rename detection\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "add second skill and companion")
+        git(self.root, "update-ref", "refs/remotes/origin/master", "HEAD")
+        git(self.root, "mv", "skills/demo/companion.md", "skills/other/companion.md")
+        self._edit(other, "1.0.1")  # destination bumped, source demo left unbumped
+        r = run(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("skills/demo/SKILL.md changed since", r.stdout)
 
     def test_new_skill_needs_no_bump(self) -> None:
         new = self.root / "skills" / "fresh" / "SKILL.md"

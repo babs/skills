@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Guardrails that `claude plugin validate` does NOT cover:
 #   1. every skills/*/SKILL.md has non-empty `name:`, `description:` and `allowed-tools:` frontmatter,
-#   2. every referenced rules/<file> or skills/<name>/SKILL.md exists (check 2), and every section
-#      pointer `<path>` ("<Heading>") still resolves to exactly one heading there (2b),
+#   2. every referenced rules/<file>.md, skills/<name>/<file>.md, or relative link [x](<file>.md)
+#      exists (check 2), and every section pointer `<path>` ("<Heading>") or `[x](<file>.md) ("<Heading>")`
+#      still resolves to exactly one heading there (2b),
 #   2c. the Go build-time var set agrees between rules/golang.md and the go-init template,
 #   3. shared rule/skill blocks have not drifted (scripts/sync_blocks.py, incl. its own unit tests),
+#      and every fenced ```toml snippet in rules/ and skills/ parses cleanly (3b),
 #   4. version-pinned values duplicated across files are uniform (uv pin, python base image),
 #      and (4b) the bundled db_migrate.py's __version__ is the one rules/postgres.md states,
 #      no doc still prescribes a retired md2clip command form, and every gfm→html pandoc call keeps
 #      its --no-highlight/--wrap=none flags (plus md2clip's own --selftest, babysit watch-run.sh --selftest and recall's search tests),
-#   4c. a skills/*/SKILL.md changed since the merge-base carries a higher `version:`,
+#   4c. a skill with any file changed under skills/<name>/ since the merge-base carries a higher `version:`,
 #   5. a deps list naming OTel instrumentors also carries opentelemetry-distro,
 #   6. the review templates keep their hand-placed finding typography (hard break + NBSP indent)
 #      and every finding still carries a fix line.
@@ -64,14 +66,22 @@ md_headings() { md_prose "$1" | grep '^#' || true; }
 # because a pointer may wrap across a line break — this repo hard-wraps at ~100 cols, so a purely
 # cosmetic reflow used to disarm the check silently. Curly quotes are normalised first.
 md_pointers() {   # $1 = absolute path, $2 = repo-relative label
-  md_prose "$1" | sed 's/[“”]/"/g' | awk -v REL="$2" '
+  local dir
+  dir="$(dirname "$2")"
+  md_prose "$1" | sed 's/[“”]/"/g' | awk -v REL="$2" -v DIR="$dir" '
     { buf = buf " " $0 }
     END {
-      while (match(buf, /(rules\/[A-Za-z0-9._-]+\.md|skills\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\.md)`?[ ]*\("[^"]+"\)/)) {
+      while (match(buf, /((rules\/[A-Za-z0-9._-]+\.md|skills\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\.md)`?|\[[^]]+\]\([A-Za-z0-9._-]+\.md\))[ ]*\("[^"]+"\)/)) {
         p = substr(buf, RSTART, RLENGTH); buf = substr(buf, RSTART + RLENGTH)
         i = index(p, "(\"")
-        path = substr(p, 1, i - 1); sub(/`?[ ]*$/, "", path)
+        raw = substr(p, 1, i - 1); sub(/`?[ ]*$/, "", raw)
         sec = substr(p, i + 2); sub(/"\)$/, "", sec)
+        if (substr(raw, 1, 1) == "[") {
+          sub(/^\[[^]]+\]\(/, "", raw); sub(/\)$/, "", raw)
+          path = (DIR == ".") ? raw : DIR "/" raw
+        } else {
+          path = raw
+        }
         printf "%s\t%s\t%s\n", REL, path, sec
       }
     }'
@@ -87,9 +97,10 @@ ref_sources() {
 }
 
 # 2. Referenced rule AND skill files must exist. Covers the skill form
-#    (${CLAUDE_PLUGIN_ROOT}/rules/<f>), the bare rule→rule form (rules/<f>), and skill references
-#    (skills/<name>/SKILL.md) — the last is now a first-class pointer target, so it needs the same
-#    existence guarantee. This check owns ALL existence reporting; 2b never repeats it.
+#    (${CLAUDE_PLUGIN_ROOT}/rules/<f>), the bare rule→rule form (rules/<f>), skill file references
+#    (skills/<name>/<file>.md), and relative sibling links ([label](<file>.md)) — all are pointer
+#    targets, so they need the same existence guarantee. This check owns ALL existence reporting;
+#    2b never repeats it.
 #    Reads the RAW file per the policy above: a broken path inside a code example is still broken.
 while IFS=$'\t' read -r src ref; do
   if [[ ! -f "$ROOT/$ref" ]]; then
@@ -99,10 +110,14 @@ while IFS=$'\t' read -r src ref; do
 #    Anchored on `.md`: without it the character class swallows a trailing sentence period
 #    ("see rules/python.md." would look up "python.md." and false-fail).
 done < <(while IFS= read -r rel; do
+           dir="$(dirname "$rel")"
            # `|| true`: grep exits 1 when a file carries no reference, which under `set -e` would
            # abort this subshell and silently truncate the harvest.
-           { grep -ohE '(rules/[A-Za-z0-9._-]+\.md|skills/[A-Za-z0-9._-]+/SKILL\.md)' "$ROOT/$rel" || true; } \
+           { grep -ohE '(rules/[A-Za-z0-9._-]+\.md|skills/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.md)' "$ROOT/$rel" || true; } \
              | awk -v S="$rel" '{ printf "%s\t%s\n", S, $0 }'
+           { grep -ohE '\[[^]]+\]\([A-Za-z0-9._-]+\.md\)' "$ROOT/$rel" || true; } \
+             | sed -E 's/^\[[^]]+\]\(([^)]+)\)$/\1/' \
+             | awk -v S="$rel" -v D="$dir" '{ p = (D == ".") ? $0 : D "/" $0; printf "%s\t%s\n", S, p }'
          done < <(ref_sources) | sort -u)
 
 # 2b. Section pointers — `<path>` ("<Heading>"), where <path> is a rule or a file inside a skill.
@@ -131,7 +146,7 @@ done < <(while IFS= read -r rel; do md_pointers "$ROOT/$rel" "$rel"; done < <(re
 #     markers would land in the generated .go file. So compare identifier sets — agreement, not
 #     byte-identity. This is the drift that lost `Builder` once.
 #     The pairing is exactly one, hence two names rather than a discovered list.
-readonly GO_STD="rules/golang.md" GO_SCAFFOLD="skills/go-init/SKILL.md"
+readonly GO_STD="rules/golang.md" GO_SCAFFOLD="skills/go-init/templates.md"
 go_build_vars() { awk '/^[[:space:]]*var \(/ { inb=1; next } inb && /^[[:space:]]*\)/ { exit } inb { print $1 }' "$1" | sort; }
 # Runs when EITHER side exists. Requiring both was a silent disarm: renaming go-init turned the only
 # guard against that drift off, with CI green. A repo with neither file is simply out of scope.
@@ -182,6 +197,33 @@ if [[ -z "${VALIDATE_SKILLS_NO_SELFTEST:-}" ]]; then
   fi
 fi
 if ! python3 "$ROOT/scripts/sync_blocks.py"; then
+  rc=1
+fi
+
+# 3b. Every fenced toml snippet in rules/ and skills/ must parse cleanly (un-blocked snippets
+#     would otherwise lose the tomllib check sync_blocks.py runs on shared blocks).
+if ! python3 - "$ROOT" <<'PY'
+import re, sys, textwrap, tomllib
+from pathlib import Path
+
+root = Path(sys.argv[1])
+fence_re = re.compile(r"^([ \t]*)(`{3,}|~{3,})toml[ \t]*\n(.*?)^[ \t]*\2[ \t]*$", re.M | re.S)
+failed = 0
+for base in ("rules", "skills"):
+    d = root / base
+    if not d.is_dir():
+        continue
+    for p in sorted(d.rglob("*.md")):
+        txt = p.read_text(encoding="utf-8")
+        for idx, m in enumerate(fence_re.finditer(txt), 1):
+            try:
+                tomllib.loads(textwrap.dedent(m.group(3)))
+            except tomllib.TOMLDecodeError as exc:
+                print(f"ERROR: {p.relative_to(root)} (toml fence #{idx}): invalid TOML ({exc})")
+                failed = 1
+sys.exit(failed)
+PY
+then
   rc=1
 fi
 
@@ -322,7 +364,7 @@ else
     rc=1
   else
     while IFS= read -r skill; do
-      [[ -n "$skill" ]] || continue
+      [[ -n "$skill" && -f "$ROOT/$skill" ]] || continue
       # `|| true`: absent at the base exits 128, and pipefail would abort the whole script.
       old="$("$GIT" -C "$ROOT" show "$base:$skill" 2>/dev/null | skill_version || true)"
       # Absent at the base = a new skill (a rename included): nothing to compare against.
@@ -335,7 +377,12 @@ else
         echo "ERROR: $skill changed since ${base:0:8} but version is $new (base: $old) — bump it"
         rc=1
       fi
-    done < <("$GIT" -C "$ROOT" diff --name-only --diff-filter=d "$base" -- 'skills/*/SKILL.md')
+    done < <(
+      {
+        "$GIT" -C "$ROOT" diff --no-renames --name-only "$base" -- 'skills/'
+        "$GIT" -C "$ROOT" ls-files --others --exclude-standard -- 'skills/'
+      } | awk -F/ 'NF>=3 { print "skills/" $2 "/SKILL.md" }' | sort -u
+    )
   fi
 fi
 

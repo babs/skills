@@ -149,9 +149,10 @@ plugin install** (the Claude Code path above), where the whole repo — includin
 that skill's directory and **won't** carry the sibling `rules/`, so those four
 skills are best used through the Claude plugin install.
 
-For `go-init` and `dockerfile-init` it is a hard dependency: their Dockerfile and
-`.dockerignore` templates live **only** in `rules/dockerfile.md` (one copy, so two skills
-cannot emit divergent ones), so a standalone install skips those files entirely.
+For all four init skills (`dockerfile-init`, `fullstack-init`, `go-init`, and `python-init`) this is
+a hard dependency: canonical Dockerfiles, `.dockerignore` lists, Python dependency floors and
+`[tool.mypy]` config, `run.sh`, and PostgreSQL/React reference implementations live **only** in
+`rules/*.md` (single source of truth), so a standalone single-skill install cannot scaffold them.
 
 `land-and-release` calls `/my-review`, `/smart-commit` and `/babysit`. On a standalone install it falls back to
 an equivalent review skill, a direct commit and `gh pr checks --watch`.

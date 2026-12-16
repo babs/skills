@@ -1,10 +1,9 @@
 ---
 name: babysit
-description: >-
-  Use for babysitting or monitoring PRs/MRs, CI, deployments or long jobs. In T3 Code, also use when handling PR/MR review comments, and reload this skill on every PR watch wake. Handling comments alone does not request a watch. Use the mechanisms here instead of inventing polling loops. Not for a one-shot status question (sitrep).
+description: Monitor PRs/MRs, CI, deployments, or long jobs using these mechanisms instead of inventing polling loops; in T3 Code, handle PR/MR review comments and reload this skill on every PR watch wake (handling comments alone does not start a watch). Not for one-shot status checks (sitrep).
 # ToolSearch: T3 tools are deferred and must be loaded before the first call.
 allowed-tools: Bash, Agent, ToolSearch, mcp__t3-code__pull_request_read, mcp__t3-code__watch_pull_request, mcp__t3-code__unwatch_pull_request
-version: "1.3.0"
+version: "1.3.1"
 ---
 
 # Babysit
