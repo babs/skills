@@ -88,9 +88,11 @@ collides with another plugin.
 > `dockerfile-init`. Installing the plugin therefore steers commits, reviews, and
 > project scaffolding through these flows in every session. This is safe for
 > mutating flows because `smart-commit` gates every git mutation interactively before
-> running it. Two skills act unprompted once ordered: `implement-loop` commits on its
-> feature branch, and `land-and-release` delivers up to the scope named, a bare "land"
-> reaching dev, lab or local, and production only if named or if the project's notes say so.
+> running it. Three skills act unprompted once ordered: `implement-loop` commits on its
+> feature branch, `land-and-release` delivers up to the scope named (a bare "land"
+> reaching dev, lab or local, and production only if named or if the project's notes say so),
+> and `catch-up` settles already-obsolete threads or rebases and pushes with `--force-with-lease`
+> when clean and checks pass (gating open PR/MR/issue closes and comments).
 > To opt out, disable the plugin, or block a single skill with a
 > permissions deny rule, e.g. `"deny": ["Skill(skill:*smart-commit)"]`.
 
@@ -137,6 +139,7 @@ without it they run inline and say so.
 | `md-to-html-clipboard` | `/md-to-html-clipboard` | Render Markdown to HTML into the system clipboard for paste into Teams/Outlook/Confluence |
 | `sitrep` | `/sitrep` | Live status of the current work, read now: done, in progress, blocked, what needs the user; in T3 Code, one line per thread of the project |
 | `shall-settle` | `/shall-settle` | Settle a T3 Code thread only once nothing waits on the user, an agent, a watcher, a schedule or unpushed work; clears the `⁉️` title marker, sets it when something is still open |
+| `catch-up` | `/catch-up` | Re-enter an old thread or branch: clean up and settle obsolete work (gating open PR/MR/issue closes and comments) or rebase cleanly onto latest base and summarize in 15 seconds; manages the `⁉️` marker in T3 Code; adapted from [t3dotgg/tstack](https://github.com/t3dotgg/tstack) `catch-up` (MIT, notice in `skills/catch-up/LICENSE-tstack`) |
 | `recall` | `/recall` | Find past conversations, decisions and commands by topic across T3 threads, Claude Code transcripts, project memories and shell history |
 | `handoff` | `/handoff` | Write a handoff document into the project scratchpad and start the next agent with the tools at hand, or print a paste-ready prompt; adapted from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, notice in `skills/handoff/LICENSE`) |
 
