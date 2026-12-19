@@ -3,7 +3,7 @@ name: council-review
 description: Cross-provider review loop (Claude Opus, GPT Sol, optional Gemini Neon) before commit ("council", "quorum review", "review with Sol/Codex/Gemini", `/council-review`).
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
-version: "1.3.1"
+version: "1.3.2"
 ---
 
 # Council review
@@ -63,7 +63,7 @@ Print every report in full (including N.5 deltas), then one merged table (`| ID 
 
 ## 5. Fix and gate
 
-Apply smallest fix per Fix row (`skills/my-review/SKILL.md` ("The fix bar"); prefer delete/narrow over new helpers/locks/options). Disagree only with evidence; do not agree just to end the loop. Re-run gate and compare `git diff --shortstat <base>` against pre-review (cut if diff grew). Reversing an earlier round's fix = design disagreement: stop and surface.
+Apply smallest fix per Fix row (`skills/my-review/SKILL.md` ("The fix bar"); prefer delete/narrow over new helpers/locks/options). Disagree only with evidence; do not agree just to end the loop. Re-run gate (stay in step 5 until no new failure vs step 1.3) and compare `git diff --shortstat <base>` against pre-review (cut if diff grew). Reversing an earlier round's fix = design disagreement: stop and surface.
 
 ## 6. Next round or stop
 
@@ -72,16 +72,16 @@ Budget: 3 rounds (doc-only: 1 + N.5; up to 5 only for security/auth/permissions/
 | State | Action |
 |---|---|
 | Every seat `APPROVE` on current digest, no Escalate, gate green | **Agreed.** Stop. |
-| No Critical/High fix in code since last round, no Critical/High open, all open findings Logged/Accepted, gate green | **Agreed, waivers recorded.** Stop. Re-read any post-round non-C/H edits inline (diff + targeted tests). |
+| No code fix (`skills/my-review/SKILL.md` ("Triage")) since last round, no Critical/High open, all open findings Logged/Accepted, gate green | **Agreed, waivers recorded.** Stop. Re-read post-round doc edits inline (diff + targeted tests). |
 | Escalate open, item disputed after 2 replies, or budget spent | **Stuck.** Show each side in 2-3 lines; user decides. |
-| Critical/High fix in code since last round, or Critical/High disputed | Next round (fresh dispatch for every seat). |
+| Code fix since last round, or Critical/High disputed | Next round (fresh dispatch for every seat). |
 | Any other state | **Stuck.** |
 
 Never commit or push between rounds.
 
 ## 7. Report
 
-Print exit summary per [prompts.md](prompts.md) ("Final report template"). Stamp `Reviewed-tree:` on an `agreed` exit (when digest matches last round or all post-round edits were re-read inline); omit on any other exit.
+Print exit summary per [prompts.md](prompts.md) ("Final report template"). Stamp `Reviewed-tree:` on an `agreed` exit (when digest matches last round or all post-round doc edits were re-read inline); omit on any other exit.
 
 <!-- include: skills/my-review/SKILL.md#reviewed-tree -->
 **Stamp the reviewed tree** (includes untracked files; recomputed by `smart-commit` step 4b; re-emit after any fix):
