@@ -88,7 +88,9 @@ collides with another plugin.
 > `dockerfile-init`. Installing the plugin therefore steers commits, reviews, and
 > project scaffolding through these flows in every session. This is safe for
 > mutating flows because `smart-commit` gates every git mutation interactively before
-> running it. Three skills act unprompted once ordered: `implement-loop` commits on its
+> running it, except rebasing the user's own open PR/MR onto its base and pushing with
+> `--force-with-lease` when the tree is clean and the remote branch matches `HEAD`.
+> Three skills act unprompted once ordered: `implement-loop` commits on its
 > feature branch, `land-and-release` delivers up to the scope named (a bare "land"
 > reaching dev, lab or local, and production only if named or if the project's notes say so),
 > and `catch-up` settles already-obsolete threads or rebases and pushes with `--force-with-lease`
