@@ -1,8 +1,8 @@
 ---
 name: smart-commit
 description: Interactive branch, conventional commit, push, and PR/MR creation with user validation ("commit", "commit and push", "save this work"). Use instead of raw `git commit` in interactive sessions; in headless runs, commit only under standing authorization.
-allowed-tools: Bash(git status *), Bash(git diff *), Bash(git log *), Bash(git branch *), Bash(git checkout *), Bash(git switch *), Bash(git stash *), Bash(git pull *), Bash(git fetch *), Bash(git remote *), Bash(git add *), Bash(git commit *), Bash(git push *), Bash(gh pr create *), Bash(gh pr checks *), Bash(gh pr merge *), Bash(gh pr view *), Bash(pre-commit *), Bash(echo *), Read, Skill
-version: "1.7.0"
+allowed-tools: Bash(git status *), Bash(git diff *), Bash(git log *), Bash(git branch *), Bash(git checkout *), Bash(git switch *), Bash(git stash *), Bash(git pull *), Bash(git fetch *), Bash(git rebase *), Bash(git rev-parse *), Bash(git remote *), Bash(git add *), Bash(git commit *), Bash(git push *), Bash(gh pr create *), Bash(gh pr checks *), Bash(gh pr merge *), Bash(gh pr view *), Bash(pre-commit *), Bash(echo *), Read, Skill
+version: "1.7.1"
 ---
 
 ## Task
@@ -45,7 +45,11 @@ echo "Reviewed-tree: $(git rev-parse --short HEAD):$( { git diff HEAD; git ls-fi
    5. branch + commit only
    6. adjust
 
-   For scopes 1 (when the branch already has an open PR/MR), 2, or 4, the user may append `+ babysit` to monitor CI and reviews right after push. Resolve forge from `git remote get-url origin`: GitHub (`github.com` -> `gh pr create`), GitLab (`gitlab.com`, a self-hosted host named as GitLab in agent instructions, or containing `gitlab` -> `git push -o merge_request.create`), other forges (plain push + relay printed URL; never guess push options). This gate covers only the chosen scope; any later git mutation beyond it requires a fresh per-turn gate (except scope 3's merge/cleanup).
+   For scopes 1 (when the branch already has an open PR/MR), 2, or 4, the user may append `+ babysit` to monitor CI and reviews right after push. Resolve forge from `git remote get-url origin`: GitHub (`github.com` -> `gh pr create`), GitLab (`gitlab.com`, a self-hosted host named as GitLab in agent instructions, or containing `gitlab` -> `git push -o merge_request.create`), other forges (plain push + relay printed URL; never guess push options). This gate covers only the chosen scope; any later git mutation beyond it requires a fresh per-turn gate, except scope 3's merge/cleanup and the gateless PR/MR base rebase/refresh below.
+
+<!-- block: pr-rebase-refresh -->
+**Gateless PR/MR base rebase/refresh** (no per-turn git gate): allowed only when all hold: open PR/MR authored by the user (or explicitly delegated), checkout matches its source repo and branch, `<push-remote>` belongs to the user's account/orgs, clean working tree (never `git stash`), `HEAD` not detached and not on the base/default branch, and after fetching `<base-remote>` and `<push-remote>` the recorded `<remote-sha>` (`git rev-parse <push-remote>/<branch>`) equals `HEAD` (stop and reconcile unexpected remote or unpushed local commits). Rebase onto `<base-remote>/<base>` (trivial conflict resolution only; on non-trivial conflicts run `git rebase --abort` and stop; if no commits remain ahead of `<base-remote>/<base>`, do not push and report), verify any conflict resolution and re-run project gates/tests (stop on unfixable red gates), then push with `git push --force-with-lease=refs/heads/<branch>:<remote-sha> <push-remote> HEAD:refs/heads/<branch>` (never retry with `--force`; stop if the lease fails).
+<!-- /block -->
 6. **Execute** (only after step-5 approval): create/sync branch, stage files explicitly by name (never `git add -A` / `git add .`; never stage spikes, `.scratchpad/`, or throwaway repros), commit, and push/open PR/MR per [pr-metadata.md](pr-metadata.md) (or run [auto-merge.md](auto-merge.md) for scope 3).
    - **PR/MR babysit proposal**: after opening a PR/MR (scopes 2 or 4), or after pushing on scope 1 to a branch that already has an open PR/MR (check via `gh pr view --json url,state` on GitHub or existing MR URL in GitLab push output):
      - If the user opted into `+ babysit` in step 5, invoke `skills/babysit/SKILL.md` on that PR/MR.
