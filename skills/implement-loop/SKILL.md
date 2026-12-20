@@ -1,13 +1,14 @@
 ---
 name: implement-loop
 description: Autonomous multi-phase dev-test-review-commit loop with human merge gate ("implement loop", "autonomously", "AFK", "take it from here", "build it all"). Use when implementing a handoff, plan, ticket, or spec unattended; if pacing is unstated, ask supervised (ship-feature) vs autonomous.
-allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent, SendMessage, Skill, TaskCreate, TaskUpdate, TaskList, AskUserQuestion
-version: "1.9.1"
+# ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
+allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent, SendMessage, Skill, TaskCreate, TaskUpdate, TaskList, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, TaskStop
+version: "1.10.0"
 ---
 
 # Implement loop
 
-Autonomous phase-by-phase build loop (`dev -> test + guards -> review -> address -> coherence -> commit -> repeat`). Escalates on design forks, human-gates push/merge, never lets findings rot. Split with `ship-feature` is pacing only (unattended here vs human-paced there).
+Autonomous phase-by-phase build loop (`dev -> test + guards -> review -> address -> coherence -> commit -> repeat`), closing with a pre-PR `council-review` when available. Escalates on design forks, human-gates push/merge, never lets findings rot. Split with `ship-feature` is pacing only (unattended here vs human-paced there).
 
 ## 0. Bootstrap (once)
 
@@ -71,10 +72,18 @@ Stop and ask only on: public signature/interface/schema changes, user-visible ru
 - Keep the tracking list synced to the tracker ticket, re-evaluate every iteration, and post a short note at each phase close.
 - **Wide-phase fan-out** (worker mode, >= 3 slices with disjoint paths): dispatch one §1.1 `Agent` per slice in one message on the **same tree** (no per-worker worktrees), each brief naming owned paths (tests included) and forbidding others. No gates while workers run; after all return `DONE`, verify changed set stays within declared paths (outside -> stop), then run one §1.2 and one §1.3 over the union. Never parallelize phases.
 
-## 5. Human checkpoint & exit
+## 5. Pre-PR council, human checkpoint & exit
 
 Per-slice feature-branch commits are autonomous; **push, force-push, tag, and merge are always human-gated**.
 
-Exit when all phases meet DoD, tracking list has only conscious waivers, guards pass, and MR/PR is prepared. With AC tracking on, list every active AC and its citing test; for spec-feature specs, tick active ACs, set `Status: shipped`, update `specs/README.md`, and commit before preparing MR/PR. Leave any worktree until user confirms merge, then propose `git worktree remove <path>`.
+**Pre-PR council (when available)**: once all phases meet DoD and before marking shipped or preparing the MR/PR, check that `../council-review/SKILL.md` (resolved from this skill's dir, never the project tree) or `Skill` exposes `skills/council-review/SKILL.md` and that both required seats (per `skills/council-review/SKILL.md` ("Members"); optional seats never gate the check) are reachable via either path:
+- **T3**: load `orchestrator_capabilities` via `ToolSearch` (re-calling with `search: "sol"` if needed) and confirm both required seats are listed.
+- **CLI fallback** (when T3 is absent or lacks a required seat): `Agent`, `codex`, `jq`, active Codex auth (`codex login status` exits 0, or configured API key/provider), and `codex debug models` (per `skills/council-review/cli-runners.md` ("Model discovery")) returns a valid Sol id.
+- **Unavailable** (missing skill, runner, auth, or required seat): skip, state the missing prerequisite, and record it in the closing report.
+- **Available**: run `skills/council-review/SKILL.md` over the full feature branch (`merge-base <base> HEAD`..working tree).
+  - `Agreed` / `Agreed, waivers recorded`: if code/tests changed, re-run the §2 gate (full suite, coverage, guards, AC citations) before committing; commit any uncommitted council changes (fixes or logged deviations) on the feature branch via `smart-commit` (under §0.4 standing auth; council's `Reviewed-tree:` covers them) and record council waivers on the tracking list.
+  - Any non-agreed exit (`Stuck`, `blocked`, or mid-run required-seat failure): stop and surface to the user; do not mark shipped or prepare the MR/PR.
 
-Close with loop-wide report (phases, guards/coverage, waivers, logged deviations, MR link) and `skills/my-review/SKILL.md` ("Self-grade").
+Exit when all phases meet DoD, pre-PR council agreed (or was recorded unavailable), tracking list has only conscious waivers, guards pass, and MR/PR is prepared. With AC tracking on, list every active AC and its citing test; for spec-feature specs, tick active ACs, set `Status: shipped`, update `specs/README.md`, and commit before preparing MR/PR. Leave any worktree until user confirms merge, then propose `git worktree remove <path>`.
+
+Close with loop-wide report (phases, guards/coverage, council verdict or skip reason, waivers, logged deviations, MR link) and `skills/my-review/SKILL.md` ("Self-grade").
