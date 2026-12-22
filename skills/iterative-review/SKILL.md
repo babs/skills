@@ -2,7 +2,7 @@
 name: iterative-review
 description: Loop review and fix rounds until the tree is clean ("iterative review", "review until clean", "loop review and fix"). Use before /smart-commit when substantial or risky changes need automated fix and re-review rounds.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, Skill, AskUserQuestion
-version: "1.9.1"
+version: "1.10.0"
 ---
 
 ## Task
@@ -19,8 +19,8 @@ Max 3 fresh-agent rounds (round 2+ only after a Critical/High fix in code; see [
 
 1. **Assess**: dispatch review per [Fresh review](#fresh-review), capture all findings, and proceed straight to step 2.
 2. **Triage** by category (`skills/my-review/SKILL.md` ("Triage")):
-   - **Fix**: Critical/High (`doc-fact` included), Medium/Low `bug` or `security`, or lint/test-blocking style.
-   - **Log**: non-blocking Medium/Low `doc-form`, `exotic`, `speculative`, `style`, or `test` (one line where Triage specifies; not re-raised without new evidence).
+   - **Fix**: Critical/High (`doc-fact` included), Medium/Low `bug`, `security` or `doc-form`, or lint/test-blocking style.
+   - **Log**: non-blocking Medium/Low `exotic`, `speculative`, `style`, or `test` (one line where Triage specifies; not re-raised without new evidence).
    - **Accept**: acceptable trade-off; record why in triage table and commit body (code comment only for non-derivable constraints).
    - **Escalate**: design decision or out-of-scope expansion; surface to the user.
 3. **Print triage table** (`| Finding | Bucket | Fix / Comment / Reason |`) as informational output, then immediately execute step 4 without pausing.
@@ -49,7 +49,7 @@ On return: recompute `Reviewed-tree:` in the tree and require equality (mismatch
 ## Exit, oscillation & scope
 
 - **Exit**: **Empty** (no Critical/High, gate green, remaining Medium/Low are Log/Accept), **Iteration cap** (3 rounds -> summarize + hand back "escalation needed"), or **Oscillation** (a fix would reverse a prior round's fix -> stop and surface design disagreement). Keep a 1-line-per-fix log across rounds.
-- **Scope**: whole feature (`<merge-base>...HEAD` + uncommitted) in round 1; fix hunks + callers in round 2+. Skip untouched pre-existing failures unless gate-blocking (suppress via commented config, flag in summary). Update docs only when behavior changed; note unrelated doc drift.
+- **Scope**: whole feature (`<merge-base>...HEAD` + uncommitted) in round 1; fix hunks + callers in round 2+. Skip untouched pre-existing failures unless gate-blocking (suppress via commented config, flag in summary). Update docs only when behavior changed or a finding requires it; note unrelated doc drift.
 - **Commit policy**: never commit between rounds unless asked; hand back changes visible in the tree.
 
 ## Round summary & exit

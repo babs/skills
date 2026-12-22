@@ -24,14 +24,14 @@
 
 ---
 
-### 🟡 Medium (fixed when `bug`/`security`, else logged; a `doc-fact` moves to High)
+### 🟡 Medium (fixed when `bug`/`security`/`doc-form`, else logged; a `doc-fact` moves to High)
 
 ∙ **M1.** `[{category}]` `[lens:{lens}]` `cx:{S|M|L}` {defect, one sentence} `{file}:{line}`  
   → **Fix (inst|class|log):** {the concrete change, or where it is logged}
 
 ---
 
-### 🔵 Low (fixed when `bug`/`security`, else logged; a `doc-fact` moves to High)
+### 🔵 Low (fixed when `bug`/`security`/`doc-form`, else logged; a `doc-fact` moves to High)
 
 ∙ **L1.** `[{category}]` `[lens:{lens}]` `cx:{S|M|L}` {defect, one sentence} `{file}:{line}`  
   → **Fix (inst|class|log):** {the concrete change, or where it is logged}
@@ -65,7 +65,7 @@ reads this report, so the glyph is placed by hand, and two of the three characte
 Every finding carries a fix line. Two explicit exceptions:
   → **Fix:** none — trade-off owned: {why living with it is the decision}
   → **Fix (inst):** {change} — a `class` fix exists ({what it is}) but costs {cost}; overrule me if you disagree
-A finding whose only fix is `deco` (document it, remember it, be careful) is not a finding: either find the
+A finding whose only fix is `deco` (document it instead of fixing code, remember it, be careful) is not a finding: either find the
 `inst`/`class` fix or drop it.
 -->
 <!-- /include -->

@@ -3,7 +3,7 @@ name: council-review
 description: Cross-provider review loop (Claude Opus, GPT Sol, optional Gemini Neon) before commit ("council", "quorum review", "review with Sol/Codex/Gemini", `/council-review`).
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
-version: "1.3.2"
+version: "1.4.0"
 ---
 
 # Council review
@@ -27,7 +27,7 @@ Run Claude Opus, GPT Sol, and (when available) Gemini Neon in parallel over the 
 1. Resolve scope and base per `skills/my-review/SKILL.md` ("Scope on a feature branch"). Empty diff -> stop.
 2. Fix already-known issues (open PR comments, red checks) first.
 3. Run project gate (build, lint, tests, `pre-commit run --all-files`); note pre-existing failures replayed on base. Put results in brief so seats do not rerun exclusive suites.
-4. State intent, out-of-scope, and stop condition in 1-3 sentences (Critical/High always fixed; Medium/Low outside stop condition logged). Doc-only changes (`skills/my-review/SKILL.md` ("Triage")) get 1 round + N.5. Never review tabular data item-by-item in council (only disputed items).
+4. State intent, out-of-scope, and stop condition in 1-3 sentences (Critical/High and `doc-form` always fixed; other Medium/Low outside stop condition logged). Doc-only changes (`skills/my-review/SKILL.md` ("Triage")) get 1 round + N.5. Never review tabular data item-by-item in council (only disputed items).
 5. Resolve `<method>` = abs path to `../my-review/` from this skill's dir, never the tree under review; verify `SKILL.md` and `template.md` readable or stop.
 6. Create `<scratch>` via `mktemp -d "$(git -C <tree> rev-parse --absolute-git-dir)/council-review.XXXXXX"` (does not move `Reviewed-tree:`); remove at end (`chmod -R u+rwx` first).
 
@@ -59,7 +59,7 @@ Missing/error/timeout/digest mismatch -> stop N.5 handle, no retry, keep round N
 
 ## 4. Consolidate and triage
 
-Print every report in full (including N.5 deltas), then one merged table (`| ID | Sev | Seats | Finding | Bucket | Fix / reason |`). Dedupe on `file:line` + root cause (`Seats` = `all` or raising seats), verify every finding yourself (a finding raised by every seat is not proof; a single-seat finding is not noise), bucket per `skills/iterative-review/SKILL.md` ("Loop") step 2 (Medium/Low outside step-1.4 stop condition -> **Log**), show both sides + evidence on contradictions. Proceed straight to step 5.
+Print every report in full (including N.5 deltas), then one merged table (`| ID | Sev | Seats | Finding | Bucket | Fix / reason |`). Dedupe on `file:line` + root cause (`Seats` = `all` or raising seats), verify every finding yourself (a finding raised by every seat is not proof; a single-seat finding is not noise), bucket per `skills/iterative-review/SKILL.md` ("Loop") step 2 (Medium/Low other than `doc-form` outside step-1.4 stop condition -> **Log**), show both sides + evidence on contradictions. Proceed straight to step 5.
 
 ## 5. Fix and gate
 

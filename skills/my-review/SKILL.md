@@ -4,7 +4,7 @@ description: Thorough single-pass code review before committing feature work ("r
 # Bash + Write unrestricted: the evidence bar demands execution (run tests, build, throwaway worktree).
 # Write is for scratch files only; never modify the tree under review.
 allowed-tools: Bash, Write, Read, Grep, Glob, WebSearch, WebFetch
-version: "1.9.1"
+version: "1.10.0"
 ---
 
 ## Context
@@ -20,7 +20,7 @@ Review all changes across these axes:
 - **Security**: input validation, authn/authz, injection (SQL/NoSQL/cmd/template), SSRF, insecure deserialization, secrets in code/logs, crypto, rate limiting, touched CVEs. Anchor findings to OWASP Top 10 / API Top 10, ASVS, and CWE IDs. Every externally settable debug/trace/feature toggle (query, cookie, header, env, CLI flag, remote config) is an access-control check: who can set it and what does it unlock?
 - **Performance**: N+1 queries, complexity, resource cleanup on failure paths.
 - **Coherence & readability**: per-file consistency (one logging, error, and naming pattern; check untouched sibling lines), low cognitive load, ecosystem idioms and `CLAUDE.md` rules. Check online when time-sensitive or uncertain.
-- **Documentation**: verify docs, specs, and comments against real code/behaviour. A false claim (`doc-fact`) is **High minimum**; correct but incomplete/awkward text is Low (`doc-form`).
+- **Documentation**: verify docs, specs, and comments against real code/behaviour. A false or misleading claim (`doc-fact`) is **High minimum**; correct but incomplete/awkward text is Medium or Low (`doc-form`). Both are always fixed, never logged.
 - **Tests, coverage & hooks**: run the project's test suite, coverage, and pre-commit/lint gates if defined; replay any failure on the base per the evidence bar and report regressions as findings.
 
 ## Scope on a feature branch
@@ -38,18 +38,18 @@ Tag every finding with one category. Category, not severity, decides Medium and 
 | Category | Meaning | Medium / Low |
 |---|---|---|
 | `bug` | wrong behaviour or unacceptable cost on a path real use reaches; test that passes on broken code | fix |
-| `doc-fact` | doc, spec, or comment stating something false about the code | never below High |
+| `doc-fact` | doc, spec, or comment stating something false about the code, or worded so a reader infers something false | never below High |
 | `security` | defect inside the project's real threat model | fix |
-| `doc-form` | correct doc that is incomplete or awkwardly worded | log |
+| `doc-form` | correct doc that is incomplete or awkwardly worded | fix |
 | `exotic` | requires input/timing no real user or realistic attacker produces; security outside threat model | log |
 | `speculative` | no defect today, possible one later | log |
 | `style` | naming, duplication, taste refactor | log |
 | `test` | extra coverage/hardening with no defect behind it | log |
 
 - **Code** = anything a tool or agent executes (source, config, CI, prompts, `SKILL.md`, rules); **doc** = non-executed text.
-- Critical and High are always fixed. Only `bug`, `doc-fact`, and `security` may be High or Critical; logged categories are Medium at most. Any `doc-fact` below High is raised to High before triage.
-- Reclassifying `bug`/`doc-fact`/`security` to a logged category requires evidence (`file:line` or command output) recorded next to the original category; a contested Critical/High goes to the user.
-- **Log** = one line where user/project instructions say, else the spec's "Logged deviations" section, else `docs/deviations.md`. Drop pure cosmetics.
+- Critical and High are always fixed. Only `bug`, `doc-fact`, and `security` may be High or Critical; the others are Medium at most. Any `doc-fact` below High is raised to High before triage.
+- Reclassifying `bug`/`doc-fact`/`security` to `doc-form`, or any of the four to a logged category, requires evidence (`file:line` or command output) recorded next to the original category; a contested Critical/High goes to the user.
+- **Log** = one line where user/project instructions say, else the spec's "Logged deviations" section, else `docs/deviations.md`. Drop pure code cosmetics, never doc findings.
 - Unsure between `bug` and `exotic`? Name the real user or attacker who triggers it; none means `exotic`.
 - Never re-raise a previously logged finding without new evidence.
 
@@ -87,7 +87,7 @@ Name the fix tier for every finding (plus `log` for Triage-logged items):
 | Tier | Meaning | Rule |
 |---|---|---|
 | `deco` | A promise ("keep in sync", "remember to", "document that") changing no behaviour | Never propose alone; find `inst`/`class` or drop |
-| `inst` | Repairs this occurrence | OK only if no cheap `class` fix exists; if one exists, name it and justify skipping it |
+| `inst` | Repairs this occurrence (a doc edit closing a `doc-fact`/`doc-form` included) | OK only if no cheap `class` fix exists; if one exists, name it and justify skipping it |
 | `class` | Makes the defect un-shippable (test, lint rule, CI gate, type, schema, invariant, deleted duplicate) | Prefer whenever cheap |
 
 ## Comments: constraint, not justification
@@ -113,7 +113,7 @@ echo "Reviewed-tree: $(git rev-parse --short HEAD):$( { git diff HEAD; git ls-fi
 
 After printing the full report, do **not** start fixing. Append a plain-text numbered menu in the same message (drop empty/duplicate options; skip menu if nothing actionable or if scope is already set by user/CLAUDE.md/project notes):
 
-1. **Triage** (default): Critical/High (`doc-fact` included) + Medium/Low `bug`/`security`; log the rest (`skills/my-review/SKILL.md` ("Triage")).
+1. **Triage** (default): Critical/High (`doc-fact` included) + Medium/Low `bug`/`security`/`doc-form`; log the rest (`skills/my-review/SKILL.md` ("Triage")).
 2. **Fix everything**: Critical through Low.
 3. **Critical + High + Medium**.
 4. **Critical + High**.
