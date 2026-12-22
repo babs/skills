@@ -2,7 +2,7 @@
 name: ship-feature
 description: Human-paced, phase-by-phase spec implementation loop ("implement the spec", "build feature NNN", "ship it") when the user stays in the loop. For unattended/AFK execution use implement-loop; if pacing is unstated, ask once.
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Agent, Skill, AskUserQuestion
-version: "1.10.1"
+version: "1.11.0"
 ---
 
 # Ship a feature
@@ -30,7 +30,7 @@ Run every gate the project defines (`make test`, `pre-commit run --all-files`, a
 ## 4. Review & 5. Fix findings
 
 - Dispatch `my-review` in a fresh agent per `skills/iterative-review/SKILL.md` ("Fresh review").
-- Handle every finding per `skills/my-review/SKILL.md` ("Triage") and `skills/my-review/SKILL.md` ("The fix bar"): **Fixed** (Critical/High + Medium/Low `bug`/`security`, root cause + real edges, with a test verified red without the fix; prefer `class` over `inst`, never `deco` alone), **Logged** (`doc-form`/`exotic`/`speculative`/`style`/`test`), or **Waived** (written reason surfaced to user).
+- Handle every finding per `skills/my-review/SKILL.md` ("Triage") and `skills/my-review/SKILL.md` ("The fix bar"): **Fixed** (Critical/High + Medium/Low `bug`/`security`/`doc-form`, root cause + real edges, for code changes, with a test verified red without the fix; prefer `class` over `inst`, never `deco` alone), **Logged** (`exotic`/`speculative`/`style`/`test`), or **Waived** (written reason surfaced to user).
 - **Re-review**: dispatch a fresh `my-review` only when a Critical/High fix touched code (re-read other fixes inline per `skills/iterative-review/SKILL.md` ("Fresh review")), within the 3-round cap.
 - **Risky feature -> `swarm-review`**: run when touching multiple layers (DB+API+UI), auth/permissions, money, personal data (ask owner first what must be clean), migrations, DB engine/pool/timeouts, health/readiness probes, graceful shutdown/lifespan, or outbound HTTP. Never for size alone. Then loop back to step 5.
 

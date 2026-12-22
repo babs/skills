@@ -2,7 +2,7 @@
 name: swarm-review
 description: Parallel multi-angle code review ("swarm review", "multi-angle review", "parallel review", `/swarm-review`) for risk-sensitive changes (personal data, auth, data loss, infra) before commit. Dispatches one focused agent per selected lens and consolidates findings.
 allowed-tools: Bash(git diff *), Bash(git status *), Bash(git worktree *), Bash(git log *), Bash(git rev-parse *), Bash(git merge-base *), Bash(git branch *), Bash(gh pr *), Bash(glab mr view *), Bash(glab mr diff *), Bash(echo *), Read, Grep, Glob, Agent, SendMessage
-version: "1.11.1"
+version: "1.12.0"
 ---
 
 # Swarm Review
