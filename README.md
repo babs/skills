@@ -89,11 +89,14 @@ collides with another plugin.
 > project scaffolding through these flows in every session. This is safe for
 > mutating flows because `smart-commit` gates every git mutation interactively before
 > running it, except rebasing the user's own open PR/MR onto its base and pushing with
-> `--force-with-lease` when the tree is clean and the remote branch matches `HEAD`.
+> `--force-with-lease` when the tree is clean and the remote branch matches `HEAD`, and
+> removing clean, unlocked linked worktrees (plus their local non-default branches)
+> once verified merged.
 > Three skills act unprompted once ordered: `implement-loop` commits on its
-> feature branch, `land-and-release` delivers up to the scope named (a bare "land"
+> feature branch and removes its merged worktree, `land-and-release` delivers up to the scope named (a bare "land"
 > reaching dev, lab or local, and production only if named or if the project's notes say so),
-> and `catch-up` settles already-obsolete threads or rebases and pushes with `--force-with-lease`
+> and `catch-up` settles already-obsolete threads, cleans up merged linked worktrees, or
+> rebases and pushes with `--force-with-lease`
 > when clean and checks pass (gating open PR/MR/issue closes and comments).
 > To opt out, disable the plugin, or block a single skill with a
 > permissions deny rule, e.g. `"deny": ["Skill(skill:*smart-commit)"]`.
