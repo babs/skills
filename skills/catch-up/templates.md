@@ -12,7 +12,7 @@ If T3 items block settling, replace `settled · marker <m>` with `not settled ·
 DROP: <thread or branch> · settled · marker <m>
 
 - **Reason**: <one-line proof: merged PR/MR link, base commit or teammate PR/MR>
-- **Cleaned**: <stopped handles/units, unwatched PRs/MRs, or none>
+- **Cleaned**: <stopped handles/units, unwatched PRs/MRs, merged worktrees/branches, or none>
 - **Left untouched**: <dirty files or unhandled items>
 ```
 
