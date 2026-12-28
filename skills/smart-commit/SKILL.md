@@ -1,8 +1,8 @@
 ---
 name: smart-commit
-description: Interactive branch, conventional commit, push, and PR/MR creation with user validation ("commit", "commit and push", "save this work"). Use instead of raw `git commit` in interactive sessions; in headless runs, commit only under standing authorization.
+description: Use for any git commit, push, or PR/MR creation in interactive sessions ("commit", "commit and push", "save this work"), instead of raw `git commit`. In headless runs, commit only under standing authorization.
 allowed-tools: Bash(git status *), Bash(git diff *), Bash(git log *), Bash(git branch *), Bash(git checkout *), Bash(git switch *), Bash(git stash *), Bash(git pull *), Bash(git fetch *), Bash(git rebase *), Bash(git rev-parse *), Bash(git remote *), Bash(git add *), Bash(git commit *), Bash(git push *), Bash(git worktree *), Bash(git merge-base *), Bash(gh pr create *), Bash(gh pr checks *), Bash(gh pr merge *), Bash(gh pr view *), Bash(glab mr view *), Bash(pre-commit *), Bash(pwd *), Bash(echo *), Read, Skill
-version: "1.8.0"
+version: "1.8.1"
 ---
 
 ## Task

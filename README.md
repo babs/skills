@@ -134,7 +134,7 @@ without it they run inline and say so.
 | `council-review` | `/council-review` | Cross-provider review loop: Claude Opus, GPT Sol and, when available, Gemini Neon review in parallel, score out of 10, a rebuttal round (N.5) on a contested Critical/High finding, fix and re-review until all approve (T3 `delegate_task`, `codex exec` and `agy` under `bwrap` elsewhere); adapted from [t3dotgg/tstack](https://github.com/t3dotgg/tstack) `council` + `sol-loop` (MIT, notice in `skills/council-review/LICENSE-tstack`) |
 | `smart-commit` | `/smart-commit` | Interactive branch, conventional commit, push, and MR/PR creation with user validation; auto-triggers on any commit intent in interactive sessions |
 | `land-and-release` | `/land-and-release` | Delegated delivery from branch to the scope named: review, PR, CI, merge, issues, release; "land" also delivers through dev, lab or local and reads the version live. Production only when named or when the project's notes say so |
-| `babysit` | `/babysit` | Watch CI, a deploy or a long job with a cheap watcher agent (in T3, the PR watch) that reports the raw outcome; the main thread decides |
+| `babysit` | `/babysit` | Watch CI, a deploy or a long job with a cheap watcher agent (in T3, the PR watch) that reports the raw outcome; verify and handle PR/MR review comments with technical pushback when warranted (review-feedback section adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT, notice in `skills/babysit/LICENSE-superpowers`); the main thread decides |
 
 ### Tools / helpers
 
@@ -161,6 +161,10 @@ For all four init skills (`dockerfile-init`, `fullstack-init`, `go-init`, and `p
 a hard dependency: canonical Dockerfiles, `.dockerignore` lists, Python dependency floors and
 `[tool.mypy]` config, `run.sh`, and PostgreSQL/React reference implementations live **only** in
 `rules/*.md` (single source of truth), so a standalone single-skill install cannot scaffold them.
+
+`implement-loop`, `ship-feature`, `my-review`, and `swarm-review` optionally read
+`${CLAUDE_PLUGIN_ROOT}/rules/testing.md` (adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT, notice in `rules/LICENSE-superpowers`) when installed as a full plugin; they still work standalone
+when `rules/` is absent.
 
 `land-and-release` calls `/my-review`, `/smart-commit` and `/babysit`. On a standalone install it falls back to
 an equivalent review skill, a direct commit and `gh pr checks --watch`.

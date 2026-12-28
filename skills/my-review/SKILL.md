@@ -1,10 +1,10 @@
 ---
 name: my-review
-description: Thorough single-pass code review before committing feature work ("review this", "review my changes", "check the diff"). Use ahead of /smart-commit; prefer /iterative-review for multi-round fixes or /swarm-review for risk-sensitive changes.
+description: Use before committing feature work for a single-pass code review ("review this", "review my changes", "check the diff"), ahead of /smart-commit. Prefer /iterative-review for multi-round fixes or /swarm-review for risk-sensitive changes.
 # Bash + Write unrestricted: the evidence bar demands execution (run tests, build, throwaway worktree).
 # Write is for scratch files only; never modify the tree under review.
 allowed-tools: Bash, Write, Read, Grep, Glob, WebSearch, WebFetch
-version: "1.10.0"
+version: "1.11.0"
 ---
 
 ## Context
@@ -21,7 +21,7 @@ Review all changes across these axes:
 - **Performance**: N+1 queries, complexity, resource cleanup on failure paths.
 - **Coherence & readability**: per-file consistency (one logging, error, and naming pattern; check untouched sibling lines), low cognitive load, ecosystem idioms and `CLAUDE.md` rules. Check online when time-sensitive or uncertain.
 - **Documentation**: verify docs, specs, and comments against real code/behaviour. A false or misleading claim (`doc-fact`) is **High minimum**; correct but incomplete/awkward text is Medium or Low (`doc-form`). Both are always fixed, never logged.
-- **Tests, coverage & hooks**: run the project's test suite, coverage, and pre-commit/lint gates if defined; replay any failure on the base per the evidence bar and report regressions as findings.
+- **Tests, coverage & hooks**: run the project's test suite, coverage, and pre-commit/lint gates if defined; replay any failure on the base per the evidence bar and report regressions as findings. Check test quality against `${CLAUDE_PLUGIN_ROOT}/rules/testing.md` (if unresolved, `../../rules/testing.md` relative to this skill's directory) when present (flag mirror assertions, change detectors, mock-only assertions, partial mock stubs, and test-only prod methods).
 
 ## Scope on a feature branch
 

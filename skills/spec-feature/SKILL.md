@@ -1,8 +1,8 @@
 ---
 name: spec-feature
-description: Turn a feature request into a written spec at specs/NNN-slug.md before coding ("add a feature", "spec this out", "write a spec", "I want the app to do X"). Always spec and validate before invoking ship-feature or implement-loop.
+description: Use before coding whenever a feature or idea is proposed ("add a feature", "spec this out", "write a spec", "I want the app to do X") so it is specced and validated before invoking ship-feature or implement-loop.
 allowed-tools: Read, Write, Edit, Glob, Grep, AskUserQuestion
-version: "1.3.1"
+version: "1.3.2"
 ---
 
 # Spec a feature
