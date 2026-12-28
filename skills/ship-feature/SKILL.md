@@ -1,8 +1,8 @@
 ---
 name: ship-feature
-description: Human-paced, phase-by-phase spec implementation loop ("implement the spec", "build feature NNN", "ship it") when the user stays in the loop. For unattended/AFK execution use implement-loop; if pacing is unstated, ask once.
+description: Use when implementing an approved spec with the user staying in the loop ("implement the spec", "build feature NNN", "ship it"). For unattended/AFK execution use implement-loop; if pacing is unstated, ask once.
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Agent, Skill, AskUserQuestion
-version: "1.11.0"
+version: "1.12.0"
 ---
 
 # Ship a feature
@@ -21,7 +21,7 @@ Human-paced quality loop per phase of an approved spec:
 
 - If the phase has a non-`None` **Data model impact**, ship migration and model together (migration first, e.g. `uv run ./db_migrate.py --create "..."`).
 - Smallest standalone change matching the spec (contradiction -> stop, update spec, get re-approved). Comments explain WHY, not WHAT.
-- Write tests for every AC (citing `NNN-AC3` or `<prefix>-NNN-AC3` when tracking is on), plus real edge cases and error paths (status + body shape). Ensure each test fails when the implementation is removed.
+- Write tests for every AC (citing `NNN-AC3` or `<prefix>-NNN-AC3` when tracking is on), plus real edge cases and error paths (status + body shape). Follow `${CLAUDE_PLUGIN_ROOT}/rules/testing.md` when present (independent literals, boundary mocks, no test-only prod code, mutation check) and ensure each test fails when the implementation is removed.
 
 ## 3. Run gates
 

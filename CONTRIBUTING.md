@@ -17,17 +17,34 @@
    requires `allowed-tools` (a skill whose body demands tools its allowlist forbids is broken by
    construction — that shipped once).
 
+   **`description:` carries trigger conditions only, never a workflow summary.** Start with
+   `Use when...` (or explicit trigger phrases and negative boundaries). Summarizing steps in
+   `description` lets a model follow the summary and skip reading the skill body.
+
 2. Body = the instructions the agent follows. Extra assets (templates, scripts)
    live next to `SKILL.md` in the same directory so they travel with the skill.
+   Invoke bundled scripts through their interpreter (`bash <dir>/tool.sh`, `python3 <dir>/tool.py`),
+   never by bare path: some plugin packagers strip executable bits.
    Note: a single-skill skills.sh install carries only that directory — don't rely
    on sibling top-level dirs like `rules/` unless you target the full plugin
-   install.
+   install (or guard the reference as optional when present).
 
 3. Update the skills table in [README.md](README.md).
 
 4. **Do not touch `.claude-plugin/plugin.json` `version`** in a feature PR — the plugin
    version is set automatically from the release tag (see [Release](#release)). Leaving it
    out of feature PRs avoids cross-PR conflicts on the version line.
+
+## Match directive form to failure mode
+
+Before adding or tightening an instruction in a skill or rule, classify how the agent failed (adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT, notice in `rules/LICENSE-superpowers`):
+
+| Failure mode | Right form | Avoid |
+|---|---|---|
+| Skips a known rule under pressure (discipline failure) | Explicit prohibition + `Excuse / Reality` table or red-flags list | Soft guidance ("prefer...", "consider...") |
+| Follows the rule, wrong output shape (bloated prompt, buried verdict) | Positive recipe or output contract (parts, in order) | "Don't / never" lists (agents negotiate with prohibitions) |
+| Omits a required element from an existing output | Required field or slot in the template it fills in | Prose reminders next to the template |
+| Behavior depends on a condition | Conditional keyed to an observable predicate ("if X exists, do Y") | Unconditional rule + exemption clauses |
 
 ## Rules: the two tiers, and why code lives in them
 

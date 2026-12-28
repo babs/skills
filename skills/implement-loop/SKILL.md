@@ -1,9 +1,9 @@
 ---
 name: implement-loop
-description: Autonomous multi-phase dev-test-review-commit loop with human merge gate ("implement loop", "autonomously", "AFK", "take it from here", "build it all"). Use when implementing a handoff, plan, ticket, or spec unattended; if pacing is unstated, ask supervised (ship-feature) vs autonomous.
+description: Use when implementing a handoff, plan, ticket, or spec autonomously/unattended ("implement loop", "autonomously", "AFK", "take it from here", "build it all"). If pacing is unstated, ask supervised (ship-feature) vs autonomous.
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent, SendMessage, Skill, TaskCreate, TaskUpdate, TaskList, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, TaskStop
-version: "1.11.0"
+version: "1.12.0"
 ---
 
 # Implement loop
@@ -29,7 +29,7 @@ Orchestrator keeps source, DoD, decisions, gate verdicts, and git; heavy tree wo
 ### 1.1 Dev
 Implement the smallest standalone change toward DoD; match surrounding style; comments explain WHY, not WHAT.
 
-In **worker mode**, delegate each slice to a foreground `Agent` (`general-purpose`, no `isolation`) with a brief stating: slice, DoD, covered ACs, required tests + structural/behavioral guards (citing `<source id>-AC3`), relevant §0.6 answers, absolute tree path (`-C <tree>` on every command), applicable rules, §3 fork list, "no git state changes", and exit contract (`DONE` + files changed, or `BLOCKED: <fork>` + files touched).
+In **worker mode**, delegate each slice to a foreground `Agent` (`general-purpose`, no `isolation`) with a brief stating: slice, DoD, covered ACs, required tests + structural/behavioral guards (citing `<source id>-AC3`), relevant §0.6 answers, absolute tree path (`-C <tree>` on every command), applicable rules (including the resolved path of `${CLAUDE_PLUGIN_ROOT}/rules/testing.md` when present, or the §1.2 inline test criteria when standalone), §3 fork list, "no git state changes", and exit contract (`DONE` + files changed, or `BLOCKED: <fork>` + files touched).
 
 - Delivery = tool result or message with `DONE`/`BLOCKED` (backgrounding acks are not replies; caveat in `skills/swarm-review/SKILL.md` ("Spawn the swarm")).
 - Before every `Agent`/`SendMessage`, snapshot `HEAD`, branch, `status --porcelain -uall`, and per-dirty-path diff/object digests; on reply, verify `HEAD`/branch unchanged (drift -> stop and surface) and derive changed files from the snapshot delta, never the worker's claim.
@@ -37,8 +37,8 @@ In **worker mode**, delegate each slice to a foreground `Agent` (`general-purpos
 - `BLOCKED` -> answer from §0.6/tracking list or ask user (§3), then resume the same worker via `SendMessage` (unreachable -> fresh worker with `status --porcelain -uall` and "continue, do not restart"). Never trust worker "tests pass"; §1.2 verifies.
 
 ### 1.2 Test + dual guards
-Run on every iteration:
-- Tests covering changed files (citing `<source id>-AC3` when AC tracking is on) and `pre-commit run --all-files` (if configured). Before each §1.6 commit: **full suite** (including browser/e2e) and **coverage** (must not decrease).
+Apply `${CLAUDE_PLUGIN_ROOT}/rules/testing.md` when present (independent literals, boundary mocks, no test-only prod code, mutation check). Run on every iteration:
+- Tests covering changed files (citing `<source id>-AC3` when AC tracking is on) and `pre-commit run --all-files` (if configured). Before each §1.6 commit: **full suite** (including browser/e2e) and **coverage** (must not decrease). A narrow slice scope bounds the deliverable, never verification; report every failing test by name, including pre-existing ones.
 - **`Dockerfile` gate**: `make docker-build` whenever packaging/deps/copied files change, and once per phase regardless (Docker unavailable -> report skipped by name).
 - **Structural guard** (static invariant: imports, lint, types, API snapshot) **AND behavioral guard** (real end-to-end run asserting observable exit/output).
 - Pre-commit outcomes: auto-fix (review + re-stage), project failure (fix via §1.4), upstream broken hook (stop and ask; never `SKIP=`/`--no-verify` without per-turn permission).

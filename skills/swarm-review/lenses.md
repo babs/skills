@@ -8,6 +8,6 @@
 | **functional** | *"Assume the spec/ticket is what users actually need. Does the code do that, or something adjacent?"* | Solves stated problem, edge cases, off-by-one, boundary conditions, regressions in adjacent features, empty/null/large inputs |
 | **documentation** | *"Assume the only thing a new user has is the docs. Can they succeed?"* | README, ADRs, OpenAPI/API specs, CLI `--help`, constraint comments, CHANGELOG, migration notes; accuracy against new code |
 | **global-coherence** | *"Assume the repo already has the utilities and patterns this needs. Did the author find them, or build a parallel one?"* | Architectural fit, naming/module conventions, no parallel utilities, layering, small public surface |
-| **tests-coverage** | *"Assume someone refactors this next sprint without reading the tests. Will the tests catch the breakage?"* | New paths and edge cases tested, error-path coverage, deterministic/fast tests, no over-mocking, regression tests for bug fixes |
+| **tests-coverage** | *"Assume someone refactors this next sprint without reading the tests. Will the tests catch the breakage?"* | New paths and edge cases tested, error-path coverage, deterministic/fast tests, no over-mocking (no mirror assertions, change detectors, mock-only assertions, partial stubs, or test-only prod methods), regression tests for bug fixes, plus the testing rule when its path is passed |
 
 The combined `code-quality+coherence` agent receives both stances and checklists and tags findings `[lens:code-quality+coherence]`.

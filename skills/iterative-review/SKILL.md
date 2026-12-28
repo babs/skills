@@ -1,8 +1,8 @@
 ---
 name: iterative-review
-description: Loop review and fix rounds until the tree is clean ("iterative review", "review until clean", "loop review and fix"). Use before /smart-commit when substantial or risky changes need automated fix and re-review rounds.
+description: Use before /smart-commit when substantial or risky changes need repeated review-and-fix passes until clean ("iterative review", "review until clean", "loop review and fix").
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, Skill, AskUserQuestion
-version: "1.10.0"
+version: "1.10.1"
 ---
 
 ## Task

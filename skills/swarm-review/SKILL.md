@@ -1,8 +1,8 @@
 ---
 name: swarm-review
-description: Parallel multi-angle code review ("swarm review", "multi-angle review", "parallel review", `/swarm-review`) for risk-sensitive changes (personal data, auth, data loss, infra) before commit. Dispatches one focused agent per selected lens and consolidates findings.
+description: Use before commit for risk-sensitive changes (personal data, auth, data loss, infra) or when asked for a multi-angle review ("swarm review", "multi-angle review", "parallel review", `/swarm-review`).
 allowed-tools: Bash(git diff *), Bash(git status *), Bash(git worktree *), Bash(git log *), Bash(git rev-parse *), Bash(git merge-base *), Bash(git branch *), Bash(gh pr *), Bash(glab mr view *), Bash(glab mr diff *), Bash(echo *), Read, Grep, Glob, Agent, SendMessage
-version: "1.12.0"
+version: "1.13.0"
 ---
 
 # Swarm Review
@@ -25,7 +25,7 @@ Read [lenses.md](lenses.md) for each lens's verbatim stance and focus checklist.
 Send **one** message with one `Agent` (`subagent_type: "general-purpose"`, `run_in_background: false`) per selected lens. **Do not assume synchronous spawn took**: if the tool returns a running/mailbox ack, the agent was backgrounded and its report arrives later as a message alongside idle/status events. Always use the collection ledger below.
 
 Each self-contained prompt MUST include:
-- **Role & verbatim stance** from [lenses.md](lenses.md) + focus checklist; border findings tagged `[overlap:<lens>]` without expanding.
+- **Role & verbatim stance** from [lenses.md](lenses.md) + focus checklist; border findings tagged `[overlap:<lens>]` without expanding. For `tests-coverage`, pass the resolved path of `${CLAUDE_PLUGIN_ROOT}/rules/testing.md` when present.
 - **Scope block**: diff, file list, change summary, feature context ("review the feature as a whole; earlier branch commits are in scope"), and 1-line project profile (what, who, real threat model). Re-reviews: prior fixes + logged waivers, scoped to fix hunks and callers only.
 - **Output contract**: format from `template.md`, category per `skills/my-review/SKILL.md` ("Triage"), `file:line`, tiered fix (`skills/my-review/SKILL.md` ("The fix bar")), and complexity index (`cx:S` single-file/localized, `cx:M` multi-site/new test, `cx:L` design/cross-cutting; independent of severity). No prose preamble, no finding IDs (consolidator numbers after dedup).
 - **Delivery channel**: final message, or `SendMessage` to `main` if backgrounded. State "did not run" rather than reconstructing from memory.
