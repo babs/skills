@@ -21,7 +21,7 @@ VERDICT: APPROVE | CHANGES
 Reviewed-tree: <line stamped per my-review "Output">
 ```
 
-From round 2, append: ledger (`fixed:` / `disputed:` / `accepted:` / `logged:` with evidence), diff since last round, and: *"review only the fixes' hunks and their callers; verify the fixes hold and hunt for what they introduced; mark each old id `resolved` or `still open: <reason>`; re-raise waivers only on new evidence."*
+From round 2, append: ledger (`fixed:` / `disputed:` / `accepted:` / `logged:` with evidence), diff since last round, and: *"review only the fixes' hunks and their callers (or affected sections in docs/specs); verify the fixes hold and hunt for what they introduced; mark each old id `resolved` or `still open: <reason>`; re-raise waivers only on new evidence."*
 
 ## Round N.5 rebuttal brief
 

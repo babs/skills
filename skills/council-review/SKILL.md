@@ -3,7 +3,7 @@ name: council-review
 description: Cross-provider review loop (Claude Opus, GPT Sol, optional Gemini Neon) before commit ("council", "quorum review", "review with Sol/Codex/Gemini", `/council-review`).
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
-version: "1.4.0"
+version: "1.4.1"
 ---
 
 # Council review
@@ -27,7 +27,7 @@ Run Claude Opus, GPT Sol, and (when available) Gemini Neon in parallel over the 
 1. Resolve scope and base per `skills/my-review/SKILL.md` ("Scope on a feature branch"). Empty diff -> stop.
 2. Fix already-known issues (open PR comments, red checks) first.
 3. Run project gate (build, lint, tests, `pre-commit run --all-files`); note pre-existing failures replayed on base. Put results in brief so seats do not rerun exclusive suites.
-4. State intent, out-of-scope, and stop condition in 1-3 sentences (Critical/High and `doc-form` always fixed; other Medium/Low outside stop condition logged). Doc-only changes (`skills/my-review/SKILL.md` ("Triage")) get 1 round + N.5. Never review tabular data item-by-item in council (only disputed items).
+4. State intent, out-of-scope, and stop condition in 1-3 sentences (Critical/High and `doc-form` always fixed; other Medium/Low outside stop condition logged). Never review tabular data item-by-item in council (only disputed items).
 5. Resolve `<method>` = abs path to `../my-review/` from this skill's dir, never the tree under review; verify `SKILL.md` and `template.md` readable or stop.
 6. Create `<scratch>` via `mktemp -d "$(git -C <tree> rev-parse --absolute-git-dir)/council-review.XXXXXX"` (does not move `Reviewed-tree:`); remove at end (`chmod -R u+rwx` first).
 
@@ -67,21 +67,21 @@ Apply smallest fix per Fix row (`skills/my-review/SKILL.md` ("The fix bar"); pre
 
 ## 6. Next round or stop
 
-Budget: 3 rounds (doc-only: 1 + N.5; up to 5 only for security/auth/permissions/data-loss/concurrency with an evidenced Critical/High open, or when asked). Local/single-user/read-only threat model: attackers who already write the user's home are `exotic` (logged). First matching row wins:
+Budget: 3 rounds (up to 5 only for security/auth/permissions/data-loss/concurrency with an evidenced Critical/High open, or when asked). Local/single-user/read-only threat model: attackers who already write the user's home are `exotic` (logged). First matching row wins:
 
 | State | Action |
 |---|---|
-| Every seat `APPROVE` on current digest, no Escalate, gate green | **Agreed.** Stop. |
-| No code fix (`skills/my-review/SKILL.md` ("Triage")) since last round, no Critical/High open, all open findings Logged/Accepted, gate green | **Agreed, waivers recorded.** Stop. Re-read post-round doc edits inline (diff + targeted tests). |
+| Every seat `APPROVE` on current digest, no Critical/High or Escalate open, all open findings Logged/Accepted, gate green | **Agreed** (or **Agreed, waivers recorded** if any finding is Logged/Accepted). Stop. |
+| Every seat `APPROVE` in last round, post-round edits touch non-code only (`skills/my-review/SKILL.md` ("Triage")) and are limited to logged deviations or `doc-form` fixes that add or change no requirement, decision, command, or step, no Critical/High or Escalate open, all open findings Logged/Accepted, gate green | **Agreed** (or **Agreed, waivers recorded** if any finding is Logged/Accepted). Stop. Re-read post-round doc edits inline (diff + targeted tests). |
 | Escalate open, item disputed after 2 replies, or budget spent | **Stuck.** Show each side in 2-3 lines; user decides. |
-| Code fix since last round, or Critical/High disputed | Next round (fresh dispatch for every seat). |
+| Any seat `CHANGES`, any other post-round edit, or item disputed | Next round (fresh dispatch for every seat). |
 | Any other state | **Stuck.** |
 
 Never commit or push between rounds.
 
 ## 7. Report
 
-Print exit summary per [prompts.md](prompts.md) ("Final report template"). Stamp `Reviewed-tree:` on an `agreed` exit (when digest matches last round or all post-round doc edits were re-read inline); omit on any other exit.
+Print exit summary per [prompts.md](prompts.md) ("Final report template"). Stamp `Reviewed-tree:` on an `agreed` or `agreed, waivers recorded` exit (when digest matches last round or eligible post-round doc edits were re-read inline); omit on any other exit.
 
 <!-- include: skills/my-review/SKILL.md#reviewed-tree -->
 **Stamp the reviewed tree** (includes untracked files; recomputed by `smart-commit` step 4b; re-emit after any fix):
