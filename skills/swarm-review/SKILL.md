@@ -2,7 +2,7 @@
 name: swarm-review
 description: Use before commit for risk-sensitive changes (personal data, auth, data loss, infra) or when asked for a multi-angle review ("swarm review", "multi-angle review", "parallel review", `/swarm-review`).
 allowed-tools: Bash(git diff *), Bash(git status *), Bash(git worktree *), Bash(git log *), Bash(git rev-parse *), Bash(git merge-base *), Bash(git branch *), Bash(gh pr *), Bash(glab mr view *), Bash(glab mr diff *), Bash(echo *), Read, Grep, Glob, Agent, SendMessage
-version: "1.13.0"
+version: "1.14.0"
 ---
 
 # Swarm Review
@@ -10,7 +10,8 @@ version: "1.13.0"
 Dispatch parallel review agents over the same scope (one per selected lens), then consolidate into one prioritised report. Prefer over `my-review` when risk warrants lens-by-lens depth.
 
 - **Lens selection**: always `functional`, `resiliency`, `tests-coverage`, and `code-quality+global-coherence` (one agent). Add `security` only with a network, auth, untrusted-input, secret, personal-data, or infra surface; add `documentation` only when docs, specs, comments, or described behaviour changed. Name skipped lenses and why. If the user asks for "all seven", run all seven separately.
-- **Round cap (max 2 swarm rounds)**: round 2 only after a Critical/High fix in code (covering fix hunks + callers only); other fixes re-read inline per `skills/iterative-review/SKILL.md` ("Fresh review"). After round 2, use a single fresh `my-review` agent if needed. "Until clean" stops at the first round with no Critical/High.
+- **Round cap (max 2 swarm rounds)**: round 2 only after a Critical/High fix in code (covering fix hunks, callers, and callees only, except a cold `resiliency`); other fixes re-read inline per `skills/iterative-review/SKILL.md` ("Fresh review"). After round 2, use a single fresh `my-review` agent if needed, with the cold reviewer prompt of `skills/iterative-review/SKILL.md` ("Fresh review"), except that it holds the execution token. "Until clean" stops at the first round with no Critical/High.
+- **Cold `resiliency`** (skip when the brief says "no cold `resiliency`"): in round 2, when round 1 names an invariant or a fix changed one, give this lens the full scope resolved in round 1 with its diff recaptured, a summary naming no earlier fix, finding, or waiver, and the text of `skills/my-review/SKILL.md` ("Call trace") as an order, without its opening condition. Drop re-raised waivers from this lens and from the agent after round 2 unless they carry new evidence. Either one `NOT DELIVERED`: say "cold review missing" and omit the stamp.
 
 ## Scope resolution
 
@@ -20,14 +21,14 @@ Dispatch parallel review agents over the same scope (one per selected lens), the
 
 ## Spawn the swarm
 
-Read [lenses.md](lenses.md) for each lens's verbatim stance and focus checklist. Sweep dead reviewer worktrees before spawning and after collecting (`skills/my-review/SKILL.md` ("The evidence bar")).
+Read [lenses.md](lenses.md) for each lens's verbatim stance and focus checklist. Sweep dead reviewer worktrees before spawning and after collecting, only your own lenses' when invoked by another skill (`skills/my-review/SKILL.md` ("The evidence bar")).
 
 Send **one** message with one `Agent` (`subagent_type: "general-purpose"`, `run_in_background: false`) per selected lens. **Do not assume synchronous spawn took**: if the tool returns a running/mailbox ack, the agent was backgrounded and its report arrives later as a message alongside idle/status events. Always use the collection ledger below.
 
 Each self-contained prompt MUST include:
 - **Role & verbatim stance** from [lenses.md](lenses.md) + focus checklist; border findings tagged `[overlap:<lens>]` without expanding. For `tests-coverage`, pass the resolved path of `${CLAUDE_PLUGIN_ROOT}/rules/testing.md` when present.
-- **Scope block**: diff, file list, change summary, feature context ("review the feature as a whole; earlier branch commits are in scope"), and 1-line project profile (what, who, real threat model). Re-reviews: prior fixes + logged waivers, scoped to fix hunks and callers only.
-- **Output contract**: format from `template.md`, category per `skills/my-review/SKILL.md` ("Triage"), `file:line`, tiered fix (`skills/my-review/SKILL.md` ("The fix bar")), and complexity index (`cx:S` single-file/localized, `cx:M` multi-site/new test, `cx:L` design/cross-cutting; independent of severity). No prose preamble, no finding IDs (consolidator numbers after dedup).
+- **Scope block**: diff, file list, change summary, feature context ("review the feature as a whole; earlier branch commits are in scope"), and 1-line project profile (what, who, real threat model). Re-reviews: prior fixes + logged waivers, scoped to fix hunks, callers, and callees only (except a cold `resiliency`).
+- **Output contract**: format from `template.md`, category per `skills/my-review/SKILL.md` ("Triage"), `file:line`, tiered fix (`skills/my-review/SKILL.md` ("The fix bar")), the `Invariants` line (`resiliency` only), and complexity index (`cx:S` single-file/localized, `cx:M` multi-site/new test, `cx:L` design/cross-cutting; independent of severity). No prose preamble, no finding IDs (consolidator numbers after dedup).
 - **Delivery channel**: final message, or `SendMessage` to `main` if backgrounded. State "did not run" rather than reconstructing from memory.
 - **Execution mandate** (`skills/my-review/SKILL.md` ("The evidence bar")): run code/tests/builds/guards; every Critical/High carries command + output or `[unverified]`. Pass repo path, scratch dir, and tool availability.
 - **Execution token**: only `tests-coverage` runs the full suite or exclusive-resource checks (DB, fixed port, build cache); other lenses label those `[unverified]`. Any lens may break a guard in its own throwaway worktree (`review-wt-<short-sha>-<lens>-$$`), removed immediately after.
@@ -36,7 +37,7 @@ Each self-contained prompt MUST include:
 
 Track a ledger of selected lenses. A lens has delivered **only** when you hold its findings text (`Agent` tool result or message carrying findings). Idle/status/stop notifications are never delivery.
 
-- Missing after 15 min past peer delivery -> re-request once naming delivery channel and output contract.
+- Missing after 15 min past peer delivery (past launch for an agent running alone) -> re-request once naming delivery channel and output contract.
 - Still missing 10 min later -> record `NOT DELIVERED` (never synthesize findings; verdict cannot be `ship` while any lens is missing).
 
 ## Consolidate
@@ -44,7 +45,7 @@ Track a ledger of selected lenses. A lens has delivered **only** when you hold i
 1. Merge findings by severity (Critical -> Low -> Positive), tagged with category (`skills/my-review/SKILL.md` ("Triage")), lens(es), `cx:S|M|L`, `file:line` (drop or re-query any finding lacking `file:line`), and `→ **Fix (inst|class|log):**`.
 2. Deduplicate same `file:line` + root cause (list all raising lenses), then assign stable IDs (`C1..`, `H1..`, `M1..`, `L1..`).
 3. Question live lenses via `SendMessage` on contradictions, missing evidence on Critical/High, or unclear fix tier/cost. Never publish a finding you do not believe.
-4. Render using [template.md](template.md): scope (base ref, head ref, file count), 2-3 sentence summary + verdict (`ship` | `ship-with-followups` | `block`), findings (`None.` if empty), per-lens micro-summary at bottom, and:
+4. Render using [template.md](template.md): scope (base ref, head ref, file count), 2-3 sentence summary + verdict (`ship` | `ship-with-followups` | `block`), the `Invariants` line from `resiliency`, findings (`None.` if empty), per-lens micro-summary at bottom, and:
 
 <!-- include: skills/my-review/SKILL.md#reviewed-tree -->
 **Stamp the reviewed tree** (includes untracked files; recomputed by `smart-commit` step 4b; re-emit after any fix):

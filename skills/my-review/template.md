@@ -1,5 +1,7 @@
 **Scope**: base `{base-ref}` → head `{head-ref}` · {N} files changed
 
+**Invariants**: {old guarantee → new assumption; repo paths checked} | none
+
 ### Summary
 <!-- 1-2 sentences, overall assessment. No recap of the diff. -->
 
