@@ -4,7 +4,7 @@ description: Use before committing feature work for a single-pass code review ("
 # Bash + Write unrestricted: the evidence bar demands execution (run tests, build, throwaway worktree).
 # Write is for scratch files only; never modify the tree under review.
 allowed-tools: Bash, Write, Read, Grep, Glob, WebSearch, WebFetch
-version: "1.11.0"
+version: "1.12.0"
 ---
 
 ## Context
@@ -29,7 +29,25 @@ Review the **feature**, not only the newest diff: resolve base via `git merge-ba
 
 - Earlier commits on the branch are in scope; unrelated pre-existing repo debt stays out.
 - Judge fixes feature-wide: fixing only the newest hunk when an earlier commit keeps the same broken shape is `inst` where a `class` fix exists.
-- Exception: round 2+ re-reviews cover only earlier fix hunks and their callers.
+- Exception: a re-review that knows the earlier fixes (from its brief or this session) covers only those hunks, any other change since that review, their callers, and their callees.
+
+## Invariant audit
+
+When the diff removes, narrows, tightens, or replaces a behaviour other code relies on (retry, rescan, fallback, lock, fencing, validation, ordering, a refusal turned into a wait):
+
+- State the old guarantee and the new assumption.
+- Grep the whole repo, not the diff, for paths that break the new assumption: sibling callers, swallowed errors (`.catch(() => null)`, `except: pass`), writes that bypass the wrapper or observer.
+- A pre-existing path this change makes harmful is a finding on this diff, not repo debt.
+- Fill the template's `Invariants` line; `none` only when nothing in the diff matches.
+
+For every new guard or fix, in the diff or proposed:
+
+- Check the mirror case (B failing is handled: what if B succeeds?).
+- Name the nominal or concurrent flow the guard itself blocks (single retry under continuous writes).
+
+## Call trace
+
+Only when the brief asks for it: for each function whose behaviour changes, trace calls both ways, into code outside the diff: does every caller still hold under the new contract (return, errors, timing, ordering), and does every callee guarantee what the new code assumes (errors surfaced, atomicity, idempotency)? A break outside the diff is a finding only when this diff causes or exposes it. List the callers and callees checked.
 
 ## Triage
 
@@ -71,7 +89,7 @@ Every Critical or High finding must carry **produced evidence**, not argument:
   git worktree remove --force "$WT"
   ```
 
-  Sweep leftover review worktrees (remove ONLY what this prints):
+  Dispatched by another skill: remove only your own worktree. Otherwise sweep leftover review worktrees (remove ONLY what this prints):
 
   ```bash
   git worktree list --porcelain | awk '/^worktree /{p=$2} /^detached$/{if (p ~ /\/review-wt-/) print p}'
@@ -89,6 +107,8 @@ Name the fix tier for every finding (plus `log` for Triage-logged items):
 | `deco` | A promise ("keep in sync", "remember to", "document that") changing no behaviour | Never propose alone; find `inst`/`class` or drop |
 | `inst` | Repairs this occurrence (a doc edit closing a `doc-fact`/`doc-form` included) | OK only if no cheap `class` fix exists; if one exists, name it and justify skipping it |
 | `class` | Makes the defect un-shippable (test, lint rule, CI gate, type, schema, invariant, deleted duplicate) | Prefer whenever cheap |
+
+Before writing a fix, run the guard checks of `skills/my-review/SKILL.md` ("Invariant audit") on it.
 
 ## Comments: constraint, not justification
 

@@ -3,6 +3,8 @@
 **Scope**: base `{base-ref}` → head `{head-ref}` · {N} files changed
 **Verdict**: {ship | ship-with-followups | block}
 
+**Invariants**: {old guarantee → new assumption; repo paths checked} | none
+
 ### Summary
 <!-- 2-3 sentences: overall risk, the most load-bearing finding, and whether any lens flagged a blocker -->
 

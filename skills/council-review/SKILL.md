@@ -3,7 +3,7 @@ name: council-review
 description: Cross-provider review loop (Claude Opus, GPT Sol, optional Gemini Neon) before commit ("council", "quorum review", "review with Sol/Codex/Gemini", `/council-review`).
 # ToolSearch: T3 tools and SendMessage are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_cancel, mcp__t3-code__task_status, mcp__t3-code__t3_thread_send, SendMessage, TaskStop
-version: "1.4.1"
+version: "1.5.0"
 ---
 
 # Council review
@@ -35,6 +35,8 @@ Run Claude Opus, GPT Sol, and (when available) Gemini Neon in parallel over the 
 
 Read [prompts.md](prompts.md) ("Round N brief") and send one call per seat in parallel.
 
+**Cold seat**: in round 2 when a report names an invariant (`Invariants` line missing or not `none`) or a fix changed one, and always from round 3, one seat gets the cold brief ([prompts.md](prompts.md) ("Cold seat brief")): Codex on even rounds, Claude on odd ones (swap when that seat holds an open dispute and the other does not). The other seats get the round N brief.
+
 - **T3** (`orchestrator_capabilities` lists Claude + Codex): `delegate_task` per seat with `role: "review"`, `mode: "async"`, `isolation: "shared"`, explicit `target.providerInstanceId` + `target.model`, effort option (`reasoningEffort` / `effort` / `thought_level` for `antigravity`), fresh `clientRequestId`. Keep `taskId` and `childThreadId`. Never `t3_thread_send` a review except in 3b. If T3 lacks/refuses Gemini, fall back to CLI if available, else omit.
 - **Elsewhere**: run per [cli-runners.md](cli-runners.md) ("Round N dispatch").
 
@@ -44,7 +46,9 @@ Wait for completion notices; do not poll or edit the tree while a round runs.
 
 Delivery = holding the report text (status/idle events are not delivery; fetch missing T3 text once via `task_status`). Missing/error/timeout/empty file -> stop by launch handle (`task_cancel` / `TaskStop` / kill PID) and re-dispatch once. Still missing -> `NOT DELIVERED` (Claude/Codex: stop and report; Gemini: drop seat and note).
 
-Recompute `Reviewed-tree:` and require equality (mismatch -> re-dispatch once, else `NOT DELIVERED`).
+Recompute `Reviewed-tree:` and require equality (mismatch -> re-dispatch once, else `NOT DELIVERED`). Then remove the worktrees this round's seats left (`review-wt-*-<run>-*`, `<run>` = the `<scratch>` suffix).
+
+Match cold-seat findings to the ledger before 3b, and again on that seat's N.5 delta: drop `accepted:`/`logged:` items without new evidence; a `CHANGES` resting only on them counts as `APPROVE` (say so).
 
 ## 3b. Rebuttal (round N.5)
 
