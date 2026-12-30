@@ -3,7 +3,7 @@ name: babysit
 description: Use when monitoring PRs/MRs, CI, deployments, or long jobs, or handling PR/MR review comments (in T3 Code, reload on every PR watch wake; handling comments alone does not start a watch). Not for one-shot status checks (sitrep).
 # ToolSearch: T3 tools are deferred and must be loaded before the first call.
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, ToolSearch, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_respond, mcp__t3-code__watch_pull_request, mcp__t3-code__unwatch_pull_request
-version: "1.4.0"
+version: "1.5.0"
 ---
 
 # Babysit
@@ -44,6 +44,7 @@ Apply whenever evaluating or acting on PR/MR or external review comments (within
 - **Validate external suggestions**: check technical correctness for this codebase, backward/platform compatibility, and why the current code exists. Run a YAGNI check (`grep` real callers before polishing an unused helper/endpoint; propose removing unused code instead).
 - **Push back with evidence**: push back factually citing code or test output when a suggestion breaks behavior, violates YAGNI, misses context, or conflicts with prior decisions; without reply authorization, quote the comment and hand the pushback to the user per [Read and handle](#read-and-handle). If your pushback was wrong, state the verified correction in one line and fix it without apology.
 - **Order and replies**: apply accepted items in order (blocking/security -> simple -> complex), testing each fix. When authorized to reply on GitHub inline review comments, reply in-thread (`gh api repos/{owner}/{repo}/pulls/{pr}/comments/{comment_id}/replies -f body='<reply>'`, where `{comment_id}` is the numeric REST ID of the thread's top comment, or `pull_request_respond` with `reviewThreadId`), not as a top-level PR comment.
+- **Reviewing your fixes**: before pushing fixes to PR/MR or external review comments, scope the review to `base = <pre-fix-sha>` (last reviewed commit, per `skills/my-review/SKILL.md` ("Scope on a feature branch")) and freeze `Intent` to the accepted review items, so the review verifies those fixes and their direct regressions without re-auditing already-reviewed branch commits.
 
 ## PR watch (T3 Code)
 
