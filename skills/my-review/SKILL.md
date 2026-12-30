@@ -4,12 +4,12 @@ description: Use before committing feature work for a single-pass code review ("
 # Bash + Write unrestricted: the evidence bar demands execution (run tests, build, throwaway worktree).
 # Write is for scratch files only; never modify the tree under review.
 allowed-tools: Bash, Write, Read, Grep, Glob, WebSearch, WebFetch
-version: "1.12.0"
+version: "1.13.0"
 ---
 
 ## Context
 
-Review for real production use (under load for services, owner's machine for local tools, browser for static pages) against the project's actual threat model and users. If the brief omits them, state your reading in one line at the top of the report. Consider impact on surrounding code, not just the diff in isolation; prioritize by real risk.
+Review for real production use (under load for services, owner's machine for local tools, browser for static pages) against the project's actual threat model and users. If the brief omits threat model, users, or `Intent` (the original problem from the request, spec, or commits), state your reading in one line at the top of the report. Consider impact on surrounding code, not just the diff in isolation; prioritize by real risk.
 
 ## Task
 
@@ -20,7 +20,7 @@ Review all changes across these axes:
 - **Security**: input validation, authn/authz, injection (SQL/NoSQL/cmd/template), SSRF, insecure deserialization, secrets in code/logs, crypto, rate limiting, touched CVEs. Anchor findings to OWASP Top 10 / API Top 10, ASVS, and CWE IDs. Every externally settable debug/trace/feature toggle (query, cookie, header, env, CLI flag, remote config) is an access-control check: who can set it and what does it unlock?
 - **Performance**: N+1 queries, complexity, resource cleanup on failure paths.
 - **Coherence & readability**: per-file consistency (one logging, error, and naming pattern; check untouched sibling lines), low cognitive load, ecosystem idioms and `CLAUDE.md` rules. Check online when time-sensitive or uncertain.
-- **Documentation**: verify docs, specs, and comments against real code/behaviour. A false or misleading claim (`doc-fact`) is **High minimum**; correct but incomplete/awkward text is Medium or Low (`doc-form`). Both are always fixed, never logged.
+- **Documentation**: verify docs, specs, and comments against real code/behaviour. A false or misleading claim (`doc-fact`) is **High minimum**; correct but incomplete/awkward text is Medium or Low (`doc-form`). When in scope, both are always fixed, never logged.
 - **Tests, coverage & hooks**: run the project's test suite, coverage, and pre-commit/lint gates if defined; replay any failure on the base per the evidence bar and report regressions as findings. Check test quality against `${CLAUDE_PLUGIN_ROOT}/rules/testing.md` (if unresolved, `../../rules/testing.md` relative to this skill's directory) when present (flag mirror assertions, change detectors, mock-only assertions, partial mock stubs, and test-only prod methods).
 
 ## Scope on a feature branch
@@ -29,7 +29,8 @@ Review the **feature**, not only the newest diff: resolve base via `git merge-ba
 
 - Earlier commits on the branch are in scope; unrelated pre-existing repo debt stays out.
 - Judge fixes feature-wide: fixing only the newest hunk when an earlier commit keeps the same broken shape is `inst` where a `class` fix exists.
-- Exception: a re-review that knows the earlier fixes (from its brief or this session) covers only those hunks, any other change since that review, their callers, and their callees.
+- **Review-fix exception**: when reviewing fixes made in response to PR/MR or external review comments, base is `<pre-fix-sha>` = the last reviewed commit (the PR's `headSha` at review time, not a later unreviewed push, and never `merge-base <default-branch> HEAD`; if the branch was rebased since the review, use the rewritten counterpart of that commit via `git range-diff` only when every pair up to it is `=`, otherwise this exception does not apply and you review as a feature). Scope is strictly the fix diff (`<pre-fix-sha>..working tree`), its direct callers and callees, and verifying each accepted review item is resolved without regression; earlier already-reviewed branch commits stay out of scope unless broken by the fix.
+- **Re-review exception**: a re-review that knows the earlier fixes (from its brief or this session) covers only those hunks, any other change since that review, their callers, and their callees.
 
 ## Invariant audit
 
@@ -37,7 +38,7 @@ When the diff removes, narrows, tightens, or replaces a behaviour other code rel
 
 - State the old guarantee and the new assumption.
 - Grep the whole repo, not the diff, for paths that break the new assumption: sibling callers, swallowed errors (`.catch(() => null)`, `except: pass`), writes that bypass the wrapper or observer.
-- A pre-existing path this change makes harmful is a finding on this diff, not repo debt.
+- **Causal bar**: a pre-existing path is a finding on this diff **only if this diff breaks or worsens it** (holds on base, fails here, including newly reaching or relying on a broken callee) or the brief's `Intent` explicitly covers it; a sibling path already broken or unguarded on base that this diff does not worsen and `Intent` does not cover is pre-existing debt (see Triage).
 - Fill the template's `Invariants` line; `none` only when nothing in the diff matches.
 
 For every new guard or fix, in the diff or proposed:
@@ -47,7 +48,7 @@ For every new guard or fix, in the diff or proposed:
 
 ## Call trace
 
-Only when the brief asks for it: for each function whose behaviour changes, trace calls both ways, into code outside the diff: does every caller still hold under the new contract (return, errors, timing, ordering), and does every callee guarantee what the new code assumes (errors surfaced, atomicity, idempotency)? A break outside the diff is a finding only when this diff causes or exposes it. List the callers and callees checked.
+Only when the brief asks for it: for each function whose behaviour changes, trace calls both ways, into code outside the diff: does every caller still hold under the new contract (return, errors, timing, ordering), and does every callee guarantee what the new code assumes (errors surfaced, atomicity, idempotency)? A break outside the diff is a finding only when this diff causes or worsens it (holds on base, breaks here, including newly reaching or relying on a broken callee) or `Intent` explicitly covers it; a sibling gap already broken on base that this diff does not worsen and `Intent` does not cover stays out of scope (see Triage). List the callers and callees checked.
 
 ## Triage
 
@@ -65,7 +66,8 @@ Tag every finding with one category. Category, not severity, decides Medium and 
 | `test` | extra coverage/hardening with no defect behind it | log |
 
 - **Code** = anything a tool or agent executes (source, config, CI, prompts, `SKILL.md`, rules); **doc** = non-executed text.
-- Critical and High are always fixed. Only `bug`, `doc-fact`, and `security` may be High or Critical; the others are Medium at most. Any `doc-fact` below High is raised to High before triage.
+- **Causal scope filter (every severity and category)**: any finding that reproduces identically on base, is not worsened by this diff, and sits outside `Intent` is pre-existing debt (**log / out of scope**, never a blocking `Fix`). Report any pre-existing `security` finding to the user only, never in a tracked log or PR text.
+- In-scope Critical and High are always fixed. Only `bug`, `doc-fact`, and `security` may be High or Critical; the others are Medium at most. Any `doc-fact` below High is raised to High before triage.
 - Reclassifying `bug`/`doc-fact`/`security` to `doc-form`, or any of the four to a logged category, requires evidence (`file:line` or command output) recorded next to the original category; a contested Critical/High goes to the user.
 - **Log** = one line where user/project instructions say, else the spec's "Logged deviations" section, else `docs/deviations.md`. Drop pure code cosmetics, never doc findings.
 - Unsure between `bug` and `exotic`? Name the real user or attacker who triggers it; none means `exotic`.
@@ -133,7 +135,7 @@ echo "Reviewed-tree: $(git rev-parse --short HEAD):$( { git diff HEAD; git ls-fi
 
 After printing the full report, do **not** start fixing. Append a plain-text numbered menu in the same message (drop empty/duplicate options; skip menu if nothing actionable or if scope is already set by user/CLAUDE.md/project notes):
 
-1. **Triage** (default): Critical/High (`doc-fact` included) + Medium/Low `bug`/`security`/`doc-form`; log the rest (`skills/my-review/SKILL.md` ("Triage")).
+1. **Triage** (default): In-scope Critical/High (`doc-fact` included) + in-scope Medium/Low `bug`/`security`/`doc-form`; log the rest (`skills/my-review/SKILL.md` ("Triage")).
 2. **Fix everything**: Critical through Low.
 3. **Critical + High + Medium**.
 4. **Critical + High**.
