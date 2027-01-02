@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{PROJECT_NAME}} security sweep</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f5f5f4; --surface: #fff; --line: #dededc; --ink: #191919; --ink2: #666; --bar: #257de0; --busy: #f47230; --recheck: #00b894; --open: #f2a600; --track: #dededc;
+  --critical: #dc3c3d; --high: #f18a59; --medium: #fbb315; --low: #338ced; --info: #9c9c9c; --good: #0aac23;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111; --surface: #191919; --line: #333; --ink: #efefef; --ink2: #9c9c9c; --bar: #338ced; --busy: #e76624; --recheck: #00a888; --open: #d28e05; --track: #444;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+.muted { color: var(--ink2); }
+.push { margin-left: auto; }
+.note { margin: 12px 0 0; }
+.id { white-space: nowrap; }
+.cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.bars { display: grid; grid-template-columns: max-content minmax(80px, 1fr) repeat(var(--n), minmax(min-content, max-content)); gap: 10px 12px; align-items: center; }
+.bars > .h { color: var(--ink2); text-align: right; }
+.bars > .num { text-align: right; font-variant-numeric: tabular-nums; }
+.stack { display: flex; gap: 2px; height: 16px; min-width: 80px; }
+.stack i { display: block; min-width: 3px; }
+.stack i:first-child { border-radius: 4px 0 0 4px; }
+.stack i:last-child { border-radius: 0 4px 4px 0; }
+.stack i:only-child { border-radius: 4px; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 500; color: var(--ink2); white-space: nowrap; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+code { font: 12px/1.4 ui-monospace, monospace; overflow-wrap: anywhere; }
+.sev { white-space: nowrap; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+select, input, button, a.button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; text-decoration: none; }
+input { flex: 1 1 200px; min-width: 0; }
+button.row { border: 0; padding: 0; background: none; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
+dl { margin: 0; display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; }
+dt { color: var(--ink2); }
+dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#log { max-height: 360px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+#log li { padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#stale { color: var(--critical); }
+@media (max-width: 600px) { dl { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>{{PROJECT_NAME}} security sweep</h1>
+    <span class="muted" id="run"></span>
+    <span id="stale" role="status"></span>
+    <a class="button push" href="/export.xlsx">Download sweep-report.xlsx</a>
+  </header>
+  <div class="cols">
+    <section><h2>Files</h2><div class="scroll" id="progress"></div></section>
+    <section><h2>Findings by verification status</h2><div class="scroll" id="counts"></div><p class="muted note">Awaiting verification: an independent verifier (Fable 5.2+ / Opus 5.6+ class, TAVIC) still has to check it. Closed: refuted or duplicate.</p></section>
+  </div>
+  <section><h2>Batches in review</h2><div class="scroll" id="active"></div></section>
+  <section>
+    <h2>Findings <span class="muted" id="shown"></span></h2>
+    <div class="filters">
+      <select id="fsev" aria-label="Severity"><option value="">All severities</option></select>
+      <select id="fver" aria-label="Verification"><option value="">All statuses</option></select>
+      <input id="ftext" type="search" aria-label="Search findings" placeholder="Search title, file, CWE, reach">
+    </div>
+    <div class="scroll"><table><thead><tr><th>ID</th><th>Severity</th><th>CVSS</th><th>Status</th><th>Reach</th>
+      <th>Title</th><th>Location</th></tr></thead><tbody id="findings"></tbody></table></div>
+  </section>
+  <section><h2>Activity</h2><ul id="log"></ul></section>
+</main>
+<script>
+const SEV = ["Critical", "High", "Medium", "Low", "Info"];
+const VER = ["confirmed", "pending_verification", "to_recheck", "unverified", "refuted", "duplicate"];
+const STATUS = { pending_verification: "awaiting verification", to_recheck: "recheck", unverified: "not verified" };
+const TIERS = {
+  1: "auth, security, API, outbound, CI/build",
+  2: "core engine and primary modules",
+  3: "secondary modules and parsers",
+  4: "UI and auxiliary scripts"
+};
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter((k) => k != null));
+  return n;
+};
+const td = (v, cls = "") => el("td", { className: cls }, v ?? "");
+const time = (iso) => iso ? new Date(iso).toLocaleTimeString() : "";
+const sev = (s) => {
+  const d = el("span", { className: "dot" });
+  d.style.background = `var(--${s.toLowerCase()})`;
+  return el("span", { className: "sev" }, d, s);
+};
+const table = (head, rows) => el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, h)))),
+  el("tbody", {}, ...rows));
+let findings = [], rev = null;
+const open = new Set();
+
+for (const s of SEV) $("fsev").append(el("option", {}, s));
+for (const v of VER) $("fver").append(el("option", { value: v }, STATUS[v] ?? v));
+for (const id of ["fsev", "fver", "ftext"]) $(id).addEventListener("input", drawFindings);
+
+const FILES = [["Reviewed", "--bar"], ["In review", "--busy"], ["Not started", "--track"]];
+const CHECKS = [["Confirmed", "--bar", ["confirmed"]], ["Awaiting verification", "--busy", ["pending_verification"]],
+  ["Recheck", "--recheck", ["to_recheck"]], ["Not verified", "--open", ["unverified"]],
+  ["Closed", "--track", ["refuted", "duplicate"]]];
+
+function stack(label, parts, values) {
+  const bar = el("div", { className: "stack" });
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", `${label}: ${parts.map(([name], i) => `${name} ${values[i]}`).join(", ")}`);
+  parts.forEach(([name, color], i) => {
+    if (!values[i]) return;
+    const seg = el("i", { title: `${label}, ${name}: ${values[i]}` });
+    seg.style.background = `var(${color})`;
+    seg.style.flex = `${values[i]} 1 0`;
+    bar.append(seg);
+  });
+  return bar;
+}
+
+function bars(parts, rows) {
+  const key = ([name, color]) => {
+    const k = el("span", { className: "key" });
+    k.style.background = `var(${color})`;
+    return el("span", { className: "h" }, k, name);
+  };
+  const grid = el("div", { className: "bars" }, el("span"), el("span"), ...parts.map(key),
+    ...rows.flatMap(([label, values, name]) => [el("span", {}, label), stack(name ?? label, parts, values),
+      ...values.map((v) => el("span", { className: "num" }, String(v)))]));
+  grid.style.setProperty("--n", parts.length);
+  return grid;
+}
+
+function drawState(s) {
+  const r = s.run;
+  $("run").textContent = `${r.tag} (${r.repo_commit.slice(0, 7)}), ${r.status}, updated ${time(r.updated_at)}`;
+  const split = (t) => [t.done, t.in_review, t.total - t.done - t.in_review];
+  const all = s.tiers.map(split).reduce((a, t) => a.map((v, i) => v + t[i]), [0, 0, 0]);
+  $("progress").replaceChildren(bars(FILES, [[`All files (${r.total_files})`, all],
+    ...s.tiers.map((t) => [`Tier ${t.tier}, ${TIERS[t.tier] ?? ""}`, split(t)])]));
+  const n = (a, list) => s.counts.filter((c) => c.severity === a && list.includes(c.verification))
+    .reduce((sum, c) => sum + c.n, 0);
+  $("counts").replaceChildren(bars(CHECKS, SEV.map((a) => [sev(a), CHECKS.map(([, , list]) => n(a, list)), a])));
+  $("active").replaceChildren(s.active.length ? table(["Batch", "Tier", "Reviewed", "", "Current file", "Model", "Since"],
+    s.active.map((f) => el("tr", {}, td(f.batch), td(String(f.tier)), td(`${f.done} / ${f.total}`),
+      td(stack(f.batch, FILES, [f.done, f.in_review, 0])), td(el("code", {}, f.path ?? "")), td(f.model_used),
+      td(time(f.started_at))))) : el("span", { className: "muted" }, "No batch is in review right now."));
+  $("log").replaceChildren(...s.events.map((e) => el("li", {},
+    el("span", { className: "muted" }, `${time(e.ts)} ${e.level} `), e.message)));
+}
+
+function drawFindings() {
+  const s = $("fsev").value, v = $("fver").value, q = $("ftext").value.toLowerCase();
+  const list = findings.filter((f) => (!s || f.severity === s) && (!v || f.verification === v) &&
+    (!q || [f.id, f.title, f.file_path, f.cwe, f.reach].join(" ").toLowerCase().includes(q)))
+    .sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity) || VER.indexOf(a.verification) -
+      VER.indexOf(b.verification) || (b.cvss_score ?? 0) - (a.cvss_score ?? 0) || a.id.localeCompare(b.id));
+  $("shown").textContent = `${list.length} of ${findings.length}`;
+  $("findings").replaceChildren(...list.flatMap((f) => {
+    const toggle = el("button", { className: "row", type: "button", onclick: () => {
+      open.has(f.id) ? open.delete(f.id) : open.add(f.id);
+      drawFindings();
+    } }, f.title);
+    toggle.setAttribute("aria-expanded", open.has(f.id));
+    const row = el("tr", {}, td(f.id, "id"), td(sev(f.severity)), td(f.cvss_score?.toFixed(1), "n"), td(STATUS[f.verification] ?? f.verification),
+      td(f.reach), td(toggle), td(el("code", {}, `${f.file_path}:${f.line_start}`)));
+    if (!open.has(f.id)) return [row];
+    const detail = el("dl", {}, ...[["Description", f.description], ["Evidence", f.evidence],
+      ["Remediation", f.remediation], ["Verifier verdict", f.verifier_verdict], ["CWE", f.cwe], ["CVSS", f.cvss_vector],
+      ["Scanner", f.scanner_model], ["Verifier", f.verifier_model]]
+      .filter(([, x]) => x).flatMap(([k, x]) => [el("dt", {}, k), el("dd", {}, x)]));
+    return [row, el("tr", {}, el("td", { colSpan: 7 }, detail))];
+  }));
+}
+
+const get = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+};
+async function tick() {
+  try {
+    const s = await get("/api/state");
+    drawState(s);
+    if (s.findings_rev !== rev) {
+      findings = await get("/api/findings");
+      rev = s.findings_rev;
+      drawFindings();
+    }
+    $("stale").textContent = s.backlog > 5 ? `${s.backlog} reviewer records are waiting to be loaded` : "";
+  } catch (e) {
+    $("stale").textContent = `Not updating: ${e.message}`;
+  }
+  setTimeout(tick, 3000);
+}
+tick();
+</script>
+</body>
+</html>
