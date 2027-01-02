@@ -1,0 +1,35 @@
+# TAVIC sweep dashboard Traefik dynamic file rule (replace <...> placeholders before use).
+# Intended for local / trusted LAN or VPN access. The dashboard serves unpatched findings
+# and /export.xlsx with no built-in authentication: if exposed beyond a trusted local/LAN
+# network, uncomment the auth middleware below (forwardAuth / basicAuth) and pass
+# SWEEP_DASH_ALLOWED_HOSTS=<sweep-host> to dashboard.py.
+http:
+  routers:
+    <sweep-name>-http:
+      rule: "Host(`<sweep-host>`)"
+      service: <sweep-name>@file
+      entryPoints:
+        - web
+      middlewares:
+        - <redirect-middleware>
+
+    <sweep-name>-https:
+      rule: "Host(`<sweep-host>`)"
+      service: <sweep-name>@file
+      entryPoints:
+        - websecure
+      # Uncomment and configure if reachable outside a trusted local/LAN network:
+      # middlewares:
+      #   - my-auth@file
+      tls:
+        certResolver: <cert-resolver>
+        domains:
+          - main: <base-domain>
+            sans:
+              - "*.<base-domain>"
+
+  services:
+    <sweep-name>:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:<port>/"
